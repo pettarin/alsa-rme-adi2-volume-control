@@ -10,6 +10,7 @@ Before=mpd.service
 Type=simple
 ExecStart=/usr/local/bin/alsa-rme-adi2-volume-control
 Restart=on-failure
+RestartPreventExitStatus=159
 RestartSec=5
 
 # Security hardening

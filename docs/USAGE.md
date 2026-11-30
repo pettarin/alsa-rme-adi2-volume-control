@@ -78,6 +78,7 @@ Code    Description
 156     Event poll error in monitor loop
 157     ALSA card disconnected
 158     ALSA control element removed
+159     Another instance is already running on the ALSA card
 ```
 
 ### List All Supported Devices

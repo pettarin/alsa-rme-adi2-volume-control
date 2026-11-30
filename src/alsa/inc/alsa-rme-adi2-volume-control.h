@@ -41,6 +41,7 @@
 #define ERR_ERROR_CARD_DISCONNECTED                 (-3)
 #define ERR_ERROR_INVALID_ARGUMENT                  (-4)
 #define ERR_ERROR_CONTROL_REMOVED                   (-5)
+#define ERR_ERROR_CARD_LOCKED                       (-6)
 #define ERR_CODE_IS_OK(x)                           ((x) == ERR_OK)
 #define ERR_CODE_IS_ERROR(x)                        (! ERR_CODE_IS_OK(x))
 
@@ -110,6 +111,7 @@
 #define EXIT_ERROR_EVENT_POLL                       156
 #define EXIT_ERROR_CARD_DISCONNECTED                157
 #define EXIT_ERROR_CONTROL_REMOVED                  158
+#define EXIT_ERROR_ALREADY_RUNNING                  159
 
 /* ALSA User-defined control elements.
  *

@@ -14,6 +14,8 @@ All notable changes to this project will be documented in this file.
 
 - Exit code `158`, returned when one of the ALSA control elements
   is removed while the service is running
+- Only one instance per ALSA card is allowed to run: a second instance,
+  including one run with `--uninstall`, exits with the new exit code `159`
 
 ### Changed
 

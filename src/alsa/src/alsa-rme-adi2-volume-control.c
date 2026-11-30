@@ -28,6 +28,7 @@
 #include <unistd.h>                         /* for optarg */
 #include <getopt.h>                         /* for getopt_long() */
 #include <poll.h>                           /* for ppoll() */
+#include <sys/file.h>                       /* for flock() */
 #include <errno.h>                          /* for errno, EINTR, etc. */
 #include <math.h>                           /* for isfinite() */
 #include <alsa/asoundlib.h>                 /* for snd* */
@@ -734,6 +735,46 @@ static void set_card_hw_string(void) {
         gpConfiguration.iCardNumber
     );
 }
+
+/* Acquire an exclusive lock on the control device of the card,
+ * so that only one instance at a time works on its control elements.
+ * The lock is advisory: it does not affect other programs using the card.
+ * It is released when ctl is closed or when the process ends.
+ *
+ * Return ERR_OK if the lock was acquired, or if it could not be attempted
+ * (in the latter case a message is logged and the program runs without the lock);
+ * return ERR_ERROR_CARD_LOCKED if another instance holds the lock. */
+static int lock_card(snd_ctl_t *ctl) {
+    struct pollfd stPollDescriptor;
+
+    /* Get the file descriptor of the control device */
+    memset(&stPollDescriptor, 0, sizeof(stPollDescriptor));
+    if (
+        (snd_ctl_poll_descriptors_count(ctl) != 1) ||
+        (snd_ctl_poll_descriptors(ctl, &stPollDescriptor, 1) != 1)
+    ) {
+        log_info("Cannot get the file descriptor of the card: not locking it");
+        return ERR_OK;
+    }
+
+    /* Try to take the lock, without waiting for it */
+    if (ERR_SYSCALL_CODE_IS_ERROR(
+        flock(stPollDescriptor.fd, LOCK_EX | LOCK_NB)
+    )) {
+        if (errno == EWOULDBLOCK) {
+            /* the lock is held by another instance */
+            return ERR_ERROR_CARD_LOCKED;
+        }
+        /* in all other cases (e.g., out of memory),
+         * continue without the lock */
+        log_info(
+            "Cannot lock the card '%s': continuing anyway",
+            strerror(errno))
+        ;
+    }
+    return ERR_OK;
+}
+
 
 /* *************************************************************************
  * ALSA user-defined control elements helpers
@@ -2161,6 +2202,7 @@ static void print_exit_codes(void) {
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_EVENT_POLL,              "Event poll error in monitor loop");
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CARD_DISCONNECTED,       "ALSA card disconnected");
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CONTROL_REMOVED,         "ALSA control element removed");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_ALREADY_RUNNING,         "Another instance is already running on the ALSA card");
 }
 
 static void print_version(const char *sProgramName) {
@@ -2607,6 +2649,22 @@ int main(int argc, char *argv[]) {
         goto cleanup;
     }
     log_verbose("Opened ALSA card '%s'", gpConfiguration.szCardHw);
+
+    /* Allow only one instance per card,
+     * both in normal mode and in uninstall mode */
+    iRet = lock_card(ctl);
+    if (ERR_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Another instance is already running on ALSA card '%d'",
+            gpConfiguration.iCardNumber
+        );
+        /* close the card here, so that the clean-up below
+         * does not remove the controls of the running instance */
+        snd_ctl_close(ctl);
+        ctl = NULL;
+        iExitCode = EXIT_ERROR_ALREADY_RUNNING;
+        goto cleanup;
+    }
 
     if (BOOL_IS_TRUE(gpConfiguration.bUninstall)) {
         /* Uninstall mode: go to the service clean-up immediately */
