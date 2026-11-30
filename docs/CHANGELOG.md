@@ -9,7 +9,7 @@ All notable changes to this project will be documented in this file.
 > [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 
-## [1.0.3] - 2026-11-24
+## [1.1.0] - 2026-11-30
 
 ### Added
 

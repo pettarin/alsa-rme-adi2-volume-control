@@ -58,7 +58,7 @@ Examples:
 
 ```bash
 alsa-rme-adi2-volume-control --version
-alsa-rme-adi2-volume-control 1.0.3 (build 2026-11-26)
+alsa-rme-adi2-volume-control 1.1.0 (build 2026-11-30)
 ```
 
 ### Print The Exit Codes
