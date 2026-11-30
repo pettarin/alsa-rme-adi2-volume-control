@@ -13,7 +13,7 @@ Options:
   -a, --add-db-metadata INTEGER   Add dB metadata to the volume controls, so that mixers can display dB values (0=do not add, 1=add, default: 0)
   -C, --card-number INTEGER       Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones
   -d, --device-name STRING        RME device name (case sensitive, default: 'autodetect'); option --list-device-names prints the supported ones
-  -D, --device-id STRING          RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones
+  -D, --device-id INTEGER         RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones
       --exit-codes                Print the exit codes
   -h, --help                      Print this help
       --license                   Print the license
@@ -22,9 +22,9 @@ Options:
   -l, --line12-min-db DB          Minimum dB value for line output 1/2, corresponding to 0% volume (in [-93.8, 6.0], default: -60.0 dB)
   -L, --line12-max-db DB          Maximum dB value for line output 1/2, corresponding to 100% volume (in [-93.8, 6.0], default: -10.0 dB)
       --list-cards                List all ALSA cards and exit
-      --list-device-ids           List all supported device IDs
-      --list-device-names         List all supported device names
-      --list-midi-devices         List all supported MIDI devices
+      --list-device-ids           List all supported device IDs and exit
+      --list-device-names         List all supported device names and exit
+      --list-midi-devices         List all MIDI devices and exit
   -M, --midi-device STRING        Use the specified MIDI device: 'autodetect' (default) or 'hw:X[,Y[,Z]]'; option --list-midi-devices prints the detected ones
       --no-line12                 Do not install controls for line output 1/2
       --no-phones34               Do not install controls for phones output 3/4
@@ -83,7 +83,7 @@ Code    Description
 ### List All Supported Devices
 
 ```bash
-alsa-rme-adi2-volume-control --list-device-id
+alsa-rme-adi2-volume-control --list-device-ids
 ID      RME Product Family
 0x71    ADI-2 DAC
 0x72    ADI-2 Pro
@@ -260,10 +260,10 @@ Examples:
 alsa-rme-adi2-volume-control --line12-min-db -20.0 --line12-max-db 0.0
 
 # set the min and max levels for Phones Output 3/4 to -50.0 dB and -30.0 dB, respectively
-alsa-rme-adi2-volume-control --phones-min-db -50.0 --phones34-max-db -30.0
+alsa-rme-adi2-volume-control --phones34-min-db -50.0 --phones34-max-db -30.0
 
 # both the above
-alsa-rme-adi2-volume-control --line12-min-db -20.0 --line12-max-db 0.0 --phones-min-db -50.0 --phones34-max-db -30.0
+alsa-rme-adi2-volume-control --line12-min-db -20.0 --line12-max-db 0.0 --phones34-min-db -50.0 --phones34-max-db -30.0
 ```
 
 The service will exit immediately with an error
