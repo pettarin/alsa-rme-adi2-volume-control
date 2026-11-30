@@ -26,7 +26,7 @@
 #include <unistd.h>                         /* for optarg */
 #include <getopt.h>                         /* for getopt_long() */
 #include <poll.h>                           /* for poll() */
-#include <errno.h>                          /* for errno, EINTR */
+#include <errno.h>                          /* for errno, EINTR, etc. */
 #include <math.h>                           /* for isfinite() */
 #include <alsa/asoundlib.h>                 /* for snd* */
 
@@ -1642,6 +1642,14 @@ static int monitor_loop(
     /* Allocate stack memory for the event */
     snd_ctl_event_alloca(&event);
 
+    /* Read events in non-blocking mode, so that poll() is the only place
+     * where the monitor loop waits */
+    iRet = snd_ctl_nonblock(ctl, 1);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error("Cannot set non-blocking mode: %s", snd_strerror(iRet));
+        return ERR_ERROR_GENERIC;
+    }
+
     /* Subscribe to control events */
     iRet = snd_ctl_subscribe_events(ctl, 1);
     if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
@@ -1722,9 +1730,27 @@ static int monitor_loop(
              * evaluates the loop condition again  */
             continue;
         }
+        /* POLLIN is set: there is at least one event to be read,
+         * all the pending events are drained below */
 
-        /* Read events */
-        while (snd_ctl_read(ctl, event) > 0) {
+        /* Read all the pending events */
+        while (BOOL_IS_TRUE(gbServiceIsRunning)) {
+            iRet = snd_ctl_read(ctl, event);
+            if ((iRet == 0) || (iRet == -EAGAIN) || (iRet == -EINTR)) {
+                /* no more pending events, or interrupted by a signal:
+                 * go back to the outer loop */
+                break;
+            }
+            if (iRet == -ENODEV) {
+                /* same as the POLLERR | POLLHUP | POLLNVAL case above */
+                log_error("The ALSA card was disconnected");
+                return ERR_ERROR_CARD_DISCONNECTED;
+            }
+            if (iRet < 0) {
+                log_error("Cannot read control event: %s", snd_strerror(iRet));
+                return ERR_ERROR_GENERIC;
+            }
+
             pEventFrom = NULL;
 
             /* Check if the event is from a control element */
@@ -1779,7 +1805,7 @@ static int monitor_loop(
                 save_volume_switch_values(pEventFrom);
             }
 
-        } /* end of inner while (snd_clt_read(ctl, event) > 0) */
+        } /* end of inner while reading all the pending events */
 
     } /* end of outer while (BOOL_IS_TRUE(gbServiceIsRunning)) */
 
