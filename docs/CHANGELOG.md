@@ -10,6 +10,11 @@ All notable changes to this project will be documented in this file.
 
 ## [1.1.1] - To be released
 
+### Added
+
+- Exit code `158`, returned when one of the ALSA control elements
+  is removed while the service is running
+
 ### Changed
 
 - The monitor loop runs in non-blocking mode
