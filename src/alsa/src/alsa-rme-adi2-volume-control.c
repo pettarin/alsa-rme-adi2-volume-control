@@ -278,7 +278,7 @@ static char *safe_strnstr(const char *haystack, const char *needle, size_t len) 
  * Return true if szValue is a valid integer that fits in an int,
  * and false otherwise, in which case *piResult is not modified.
  * The empty string, leading whitespace, and trailing characters
- * after the number (e.g. "12abc") are all rejected.
+ * after the number (e.g., "12abc") are all rejected.
  *
  * NOTE: szValue is not modified, so it can be optarg itself;
  *       there is no need to copy it into a temporary buffer. */
@@ -313,7 +313,7 @@ static int parse_integer(const char *szValue, int iBase, int *piResult) {
  * Return true if szValue is a valid finite number,
  * and false otherwise, in which case *pdResult is not modified.
  * The empty string, leading whitespace, trailing characters
- * after the number (e.g. "-50x"), "inf", "nan", and values
+ * after the number (e.g., "-50x"), "inf", "nan", and values
  * that overflow a double are all rejected.
  *
  * NOTE: szValue is not modified, so it can be optarg itself;
@@ -1131,7 +1131,7 @@ cleanup:
 }
 
 /* Ensure that gpConfiguration.szMIDIDevice holds valid a MIDI device
- * (e.g., hw:0,0,0), possibly autodetecting it if not explicitly specified.
+ * (e.g., "hw:0,0,0"), possibly autodetecting it if not explicitly specified.
  *
  * Return ERR_OK if a valid MIDI device is found, or an error otherwise. */
 static int ensure_midi_device(void) {
@@ -1636,6 +1636,7 @@ static int monitor_loop(
     int iVolumeNewValue = 0;
     int bSwitchNewValue = 0;
     unsigned short usRevents = 0;
+    unsigned int uEventMask = 0;
     OutputControl *pEventFrom = NULL;
     snd_ctl_event_t *event = NULL;
 
@@ -1770,6 +1771,32 @@ static int monitor_loop(
             }
             if (pEventFrom == NULL) {
                 /* evaluate next event */
+                continue;
+            }
+
+            /* Check the nature of the event.
+             *
+             * NOTE: SND_CTL_EVENT_MASK_REMOVE is all bits set, so it must be
+             *       compared for equality, before testing individual bits. */
+            uEventMask = snd_ctl_event_elem_get_mask(event);
+            if (uEventMask == SND_CTL_EVENT_MASK_REMOVE) {
+                /* One of the control elements was removed,
+                 * for instance by another instance or by --uninstall:
+                 * error out so that the service terminates
+                 * the current execution. */
+                log_error(
+                    "The control element '%s' was removed",
+                    snd_ctl_event_elem_get_name(event)
+                );
+                return ERR_ERROR_CONTROL_REMOVED;
+            }
+            if (!(uEventMask & SND_CTL_EVENT_MASK_VALUE)) {
+                /* not a value change (e.g., info or TLV change): skip it */
+                log_verbose(
+                    "Ignoring event with mask '0x%X' on control element '%s'",
+                    uEventMask,
+                    snd_ctl_event_elem_get_name(event)
+                );
                 continue;
             }
 
@@ -2107,6 +2134,7 @@ static void print_exit_codes(void) {
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_GENERIC_IN_MONITOR_LOOP, "Generic error in monitor loop");
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_EVENT_POLL,              "Event poll error in monitor loop");
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CARD_DISCONNECTED,       "ALSA card disconnected");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CONTROL_REMOVED,         "ALSA control element removed");
 }
 
 static void print_version(const char *sProgramName) {
@@ -2579,6 +2607,9 @@ int main(int argc, char *argv[]) {
                 break;
             case ERR_ERROR_CARD_DISCONNECTED:
                 iExitCode = EXIT_ERROR_CARD_DISCONNECTED;
+                break;
+            case ERR_ERROR_CONTROL_REMOVED:
+                iExitCode = EXIT_ERROR_CONTROL_REMOVED;
                 break;
             default:
                 iExitCode = EXIT_ERROR_GENERIC_IN_MONITOR_LOOP;

@@ -77,6 +77,7 @@ Code    Description
 155     Generic error in monitor loop
 156     Event poll error in monitor loop
 157     ALSA card disconnected
+158     ALSA control element removed
 ```
 
 ### List All Supported Devices
