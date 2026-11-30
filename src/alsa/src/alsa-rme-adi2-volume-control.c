@@ -412,7 +412,7 @@ static void print_cards(void) {
     char *szCardName;
 
     fprintf(stdout, "Index\tID\tName\n");
-    while ((snd_card_next(&iCard) >= 0) && (iCard >= 0)) {
+    while ((! ERR_ALSA_CODE_IS_ERROR(snd_card_next(&iCard))) && (iCard >= 0)) {
         if (ERR_ALSA_CODE_IS_ERROR(snd_card_get_name(iCard, &szCardName))) {
             /* ignore error and continue looping over the available cards */
             continue;
@@ -437,8 +437,8 @@ static int find_card_by_name(const char *szQuery) {
 
     log_verbose("Find ALSA card by name matching query '%s'", szQuery);
 
-    while ((snd_card_next(&iCard) >= 0) && (iCard >= 0)) {
-        if (snd_card_get_name(iCard, &szCardName) < 0) {
+    while ((! ERR_ALSA_CODE_IS_ERROR(snd_card_next(&iCard))) && (iCard >= 0)) {
+        if (ERR_ALSA_CODE_IS_ERROR(snd_card_get_name(iCard, &szCardName))) {
             continue;
         }
         if (szCardName == NULL) {
@@ -1097,7 +1097,10 @@ static int probe_midi_devices_for_card(
 
     snd_rawmidi_info_alloca(&info);
     while (
-        (snd_ctl_rawmidi_next_device(ctl, &iDevice) >= 0) && (iDevice >= 0)
+        (! ERR_ALSA_CODE_IS_ERROR(
+            snd_ctl_rawmidi_next_device(ctl, &iDevice))
+        ) &&
+        (iDevice >= 0)
     ) {
         /* this program only writes to the MIDI device: look at output ports */
         snd_rawmidi_info_set_device(info, (unsigned int)iDevice);
@@ -1181,7 +1184,7 @@ static void print_midi_devices(void) {
     char *szCardName;
 
     fprintf(stdout, "MIDI Device\tCard Name\n");
-    while ((snd_card_next(&iCard) >= 0) && (iCard >= 0)) {
+    while ((! ERR_ALSA_CODE_IS_ERROR(snd_card_next(&iCard))) && (iCard >= 0)) {
         if (ERR_ALSA_CODE_IS_ERROR(snd_card_get_name(iCard, &szCardName))) {
             /* ignore error and continue looping over the available cards */
             continue;
@@ -1285,7 +1288,7 @@ static int send_db(
     );
 
     ssize_t cbWritten = snd_rawmidi_write(midi, pchSysEx, sizeof(pchSysEx));
-    if (cbWritten < 0) {
+    if (ERR_ALSA_CODE_IS_ERROR(cbWritten)) {
         log_error("WRITE MIDI SysEx failed: %s", snd_strerror(cbWritten));
         return ERR_ERROR_GENERIC;
     }
@@ -1376,7 +1379,7 @@ static int send_mute(
     );
 
     ssize_t cbWritten = snd_rawmidi_write(midi, pchSysEx, sizeof(pchSysEx));
-    if (cbWritten < 0) {
+    if (ERR_ALSA_CODE_IS_ERROR(cbWritten)) {
         log_error("WRITE MIDI SysEx failed: %s", snd_strerror(cbWritten));
         return ERR_ERROR_GENERIC;
     } else {
@@ -1729,7 +1732,7 @@ static int monitor_loop(
         iPollErrno = errno;
         sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
 
-        if (iRet < 0) {
+        if (ERR_SYSCALL_CODE_IS_ERROR(iRet)) {
             /* ppoll returned an error: inspect its errno */
             if (iPollErrno == EINTR) {
                 /* system call ppoll interrupted by a signal:
@@ -1778,7 +1781,7 @@ static int monitor_loop(
                 log_error("The ALSA card was disconnected");
                 return ERR_ERROR_CARD_DISCONNECTED;
             }
-            if (iRet < 0) {
+            if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
                 log_error("Cannot read control event: %s", snd_strerror(iRet));
                 return ERR_ERROR_GENERIC;
             }

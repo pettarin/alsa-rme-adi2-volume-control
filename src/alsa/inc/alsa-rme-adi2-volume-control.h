@@ -44,10 +44,15 @@
 #define ERR_CODE_IS_OK(x)                           ((x) == ERR_OK)
 #define ERR_CODE_IS_ERROR(x)                        (! ERR_CODE_IS_OK(x))
 
-/* ALSA error codes: 0 is OK, any negative value is an error */
-#define ERR_ALSA_OK                                 0
-#define ERR_ALSA_CODE_IS_OK(x)                      ((x) == ERR_ALSA_OK)
-#define ERR_ALSA_CODE_IS_ERROR(x)                   ((x) < ERR_ALSA_OK)
+/* ALSA error codes: any negative value is an error;
+ * note that certain ALSA functions might return values > 0,
+ * so no ERR_ALSA_OK is defined here */
+#define ERR_ALSA_CODE_IS_ERROR(x)                   ((x) < 0)
+
+/* syscall (e.g., from ppoll) error codes: any negative value is an error;
+ * note that certain syscall functions might return values > 0,
+ * so no ERR_SYSCALL_OK is defined here */
+#define ERR_SYSCALL_CODE_IS_ERROR(x)                ((x) < 0)
 
 /* Exit codes from the systemd and LSB specifications, see
  * https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Process%20Exit%20Codes
