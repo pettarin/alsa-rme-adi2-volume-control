@@ -2192,25 +2192,38 @@ static void print_license(void) {
 }
 
 /* Parse the value szValue of the command line option szOption
- * as an integer (see parse_integer), storing it in *piResult.
+ * as an integer (see parse_integer), storing it in *piResult on success.
+ * If bCheckNotNegative is true, checks that the value is not negative.
  * Return true on success; otherwise, log an error and return false. */
 static int parse_integer_option(
     const char *szOption,
     const char *szValue,
     int iBase,
+    int bCheckNotNegative,
     int *piResult
 ) {
-    if (
-        BOOL_IS_TRUE(parse_integer(szValue, iBase, piResult))
-    ) {
-        return BOOL_TRUE;
+    int iResult = 0;
+    if (BOOL_IS_FALSE(parse_integer(szValue, iBase, &iResult))) {
+        log_error(
+            "Invalid value '%s' for option '%s': it must be an integer",
+            szValue,
+            szOption
+        );
+        return BOOL_FALSE;
     }
-    log_error(
-        "Invalid value '%s' for option '%s': it must be an integer",
-        szValue,
-        szOption
-    );
-    return BOOL_FALSE;
+    if (
+        (BOOL_IS_TRUE(bCheckNotNegative)) &&
+        (iResult < 0)
+    ) {
+        log_error(
+            "Invalid value '%s' for option '%s': it must be an integer >= 0",
+            szValue,
+            szOption
+        );
+        return BOOL_FALSE;
+    }
+    *piResult = iResult;
+    return BOOL_TRUE;
 }
 
 /* Parse the value szValue of the command line option szOption
@@ -2280,18 +2293,15 @@ static int parse_args(int argc, char *argv[]) {
         switch (opt) {
             case 'a':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--add-db-metadata", optarg, 10, &(gpConfiguration.bAddDBMetadata)
+                    "--add-db-metadata", optarg, 10, BOOL_FALSE, &(gpConfiguration.bAddDBMetadata)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
                 break;
             case 'C':
-                if (
-                    (BOOL_IS_FALSE(parse_integer_option(
-                        "--card-number", optarg, 10, &(gpConfiguration.iCardNumber)
-                    ))) ||
-                    (gpConfiguration.iCardNumber <= CARD_NUMBER_NOT_SET)
-                ) {
+                if (BOOL_IS_FALSE(parse_integer_option(
+                    "--card-number", optarg, 10, BOOL_TRUE, &(gpConfiguration.iCardNumber)
+                ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
                 break;
@@ -2300,7 +2310,7 @@ static int parse_args(int argc, char *argv[]) {
                 break;
             case 'D':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--device-id", optarg, 0, &(gpConfiguration.iDeviceID)
+                    "--device-id", optarg, 0, BOOL_TRUE, &(gpConfiguration.iDeviceID)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
@@ -2314,14 +2324,14 @@ static int parse_args(int argc, char *argv[]) {
                 break;
             case 'k':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--line12-switch", optarg, 10, &(gpConfiguration.stLine12.bStartupSwitch)
+                    "--line12-switch", optarg, 10, BOOL_FALSE, &(gpConfiguration.stLine12.bStartupSwitch)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
                 break;
             case 'K':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--line12-volume", optarg, 10, &(gpConfiguration.stLine12.iStartupVolume)
+                    "--line12-volume", optarg, 10, BOOL_FALSE, &(gpConfiguration.stLine12.iStartupVolume)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
@@ -2345,14 +2355,14 @@ static int parse_args(int argc, char *argv[]) {
                 break;
             case 'o':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--phones34-switch", optarg, 10, &(gpConfiguration.stPhones34.bStartupSwitch)
+                    "--phones34-switch", optarg, 10, BOOL_FALSE, &(gpConfiguration.stPhones34.bStartupSwitch)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
                 break;
             case 'O':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--phones34-volume", optarg, 10, &(gpConfiguration.stPhones34.iStartupVolume)
+                    "--phones34-volume", optarg, 10, BOOL_FALSE, &(gpConfiguration.stPhones34.iStartupVolume)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }

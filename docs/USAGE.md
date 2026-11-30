@@ -58,7 +58,7 @@ Examples:
 
 ```bash
 alsa-rme-adi2-volume-control --version
-alsa-rme-adi2-volume-control 1.1.0 (build 2026-11-30)
+alsa-rme-adi2-volume-control 1.1.1 (build 2026-12-01)
 ```
 
 ### Print The Exit Codes
@@ -136,13 +136,7 @@ card 1: SE52102163 [ADI-2/4 Pro SE (52102163)], device 0: USB Audio [USB Audio]
 alsa-rme-adi2-volume-control --list-midi-devices
 MIDI Device     Card Name
 hw:1,0,0        ADI-2/4 Pro SE (52102163)
-hw:1,0          ADI-2/4 Pro SE (52102163)
-hw:1            ADI-2/4 Pro SE (52102163)
 ```
-
-> [!NOTE]
-> In the above example, `hw:1,0,0`, `hw:1,0`, and `hw:1` are all valid
-> MIDI device identifiers associated to the same RME ADI-2/4 Pro SE device.
 
 Similar information can be obtained with `amidi -l`:
 
@@ -279,9 +273,9 @@ with the following options:
 | Short Option | Long Option         | Output            | Allowed Values               | Default Value |
 |--------------|---------------------|-------------------|------------------------------|---------------|
 | `-k`         | `--line12-switch`   | Line Output 1/2   | `0` (muted) or `1` (unmuted) | `1`           |
-| `-K`         | `--line12-volume`   | Line Output 1/2   | `[0, 100]`                   | `50.0`        |
+| `-K`         | `--line12-volume`   | Line Output 1/2   | `[0, 100]`                   | `50`          |
 | `-o`         | `--phones34-switch` | Phones Output 3/4 | `0` (muted) or `1` (unmuted) | `1`           |
-| `-O`         | `--phones34-volume` | Phones Output 3/4 | `[0, 100]`                   | `50.0`        |
+| `-O`         | `--phones34-volume` | Phones Output 3/4 | `[0, 100]`                   | `50`          |
 
 Examples:
 
