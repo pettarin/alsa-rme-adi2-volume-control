@@ -305,13 +305,47 @@ By default, the absolute (dB) minimum and maximum volume levels
 are not registered, so that mixers (e.g., `alsamixer`) show
 the volume value on a linear scale (e.g., a value of `50`
 corresponds to exactly the middle value, in dB, between
-the configured minimum and maximum dB levels).
+the configured minimum and maximum dB levels):
+
+```bash
+amixer
+Simple mixer control 'Line Output 1/2',0
+  Capabilities: pvolume pvolume-joined pswitch pswitch-joined
+  Playback channels: Mono
+  Limits: Playback 0 - 100
+  Mono: Playback 50 [50%] [on]
+Simple mixer control 'Phones Output 3/4',0
+  Capabilities: pvolume pvolume-joined pswitch pswitch-joined
+  Playback channels: Mono
+  Limits: Playback 0 - 100
+  Mono: Playback 50 [50%] [on]
+```
 
 It is possible to change this behavior by specifying the option
 `--add-db-metadata 1` on the command line:
 
 ```bash
-# alsamixer will show value 50 as 28%, but still corresponding to -40.0 dB
-alsa-rme-adi2-volume-control --add-db-metadata 1 --line12-min-db -60.0 --line-12-max-db -20.0
+alsa-rme-adi2-volume-control --add-db-metadata 1
+```
+
+Some mixers like `alsamixer` will graphically show
+value `50` as `28%` on a `0-100%` scale,
+but it will still correspond to the volume level
+exactly at the mid point of the allowed volume range
+(`-35.0 dB` for Line Output 1/2 and
+`-65.0 dB` for Phones Output 3/4), as shown by `amixer`:
+
+```bash
+amixer
+Simple mixer control 'Line Output 1/2',0
+  Capabilities: pvolume pvolume-joined pswitch pswitch-joined
+  Playback channels: Mono
+  Limits: Playback 0 - 100
+  Mono: Playback 50 [50%] [-35.00dB] [on]
+Simple mixer control 'Phones Output 3/4',0
+  Capabilities: pvolume pvolume-joined pswitch pswitch-joined
+  Playback channels: Mono
+  Limits: Playback 0 - 100
+  Mono: Playback 50 [50%] [-65.00dB] [on]
 ```
 
