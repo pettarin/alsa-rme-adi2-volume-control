@@ -87,6 +87,7 @@ typedef struct {
     int bListDeviceIDs;
     int bListDeviceNames;
     int bListMIDIDevices;
+    int bLockCard;
     int bPrintExitCodes;
     int bPrintLicense;
     int bPrintUsage;
@@ -146,6 +147,7 @@ static ServiceConfiguration gpConfiguration = {
     .bListDeviceIDs = DEFAULT_LIST_DEVICE_IDS,
     .bListDeviceNames = DEFAULT_LIST_DEVICE_NAMES,
     .bListMIDIDevices = DEFAULT_LIST_MIDI_DEVICES,
+    .bLockCard = DEFAULT_LOCK_CARD,
     .bPrintExitCodes = DEFAULT_PRINT_EXIT_CODES,
     .bPrintLicense = DEFAULT_PRINT_LICENSE,
     .bPrintUsage = DEFAULT_PRINT_USAGE,
@@ -2170,6 +2172,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "      --list-midi-devices         List all MIDI devices and exit\n");
     fprintf(pStream, "  -M, --midi-device STRING        Use the specified MIDI device: 'autodetect' (default) or 'hw:X[,Y[,Z]]'; option --list-midi-devices prints the detected ones\n");
     fprintf(pStream, "      --no-line12                 Do not install controls for line output 1/2\n");
+    fprintf(pStream, "      --no-lock-card              If specified, do not lock the ALSA card, allowing more than one instance to run on it\n");
     fprintf(pStream, "      --no-phones34               Do not install controls for phones output 3/4\n");
     fprintf(pStream, "      --no-uninstall-on-exit      If specified, do not uninstall ALSA user-defined control elements when the program exits\n");
     fprintf(pStream, "  -o, --phones34-switch INTEGER   Initial state for phones output 3/4 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_PHONES34_STARTUP_SWITCH_VALUE);
@@ -2332,6 +2335,7 @@ static int parse_args(int argc, char *argv[]) {
         {"list-midi-devices",    no_argument,       0, 'Q'},    /* the short form is not public */
         {"midi-device",          required_argument, 0, 'M'},
         {"no-line12",            no_argument,       0, 'S'},    /* the short form is not public */
+        {"no-lock-card",         no_argument,       0, 'N'},    /* the short form is not public */
         {"no-phones34",          no_argument,       0, 'T'},    /* the short form is not public */
         {"no-uninstall-on-exit", no_argument,       0, 'U'},    /* the short form is not public */
         {"phones34-max-db",      required_argument, 0, 'P'},
@@ -2350,7 +2354,7 @@ static int parse_args(int argc, char *argv[]) {
         (opt = getopt_long(
             argc,
             argv,
-            "a:C:d:D:Ehk:K:l:L:M:o:O:p:P:QRSTuUvVXYZ",
+            "a:C:d:D:Ehk:K:l:L:M:No:O:p:P:QRSTuUvVXYZ",
             long_opts,
             NULL
         )) != -1
@@ -2425,6 +2429,9 @@ static int parse_args(int argc, char *argv[]) {
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
+                break;
+            case 'N':
+                gpConfiguration.bLockCard = BOOL_FALSE;
                 break;
             case 'o':
                 if (BOOL_IS_FALSE(parse_integer_option(
@@ -2651,8 +2658,14 @@ int main(int argc, char *argv[]) {
     log_verbose("Opened ALSA card '%s'", gpConfiguration.szCardHw);
 
     /* Allow only one instance per card,
-     * both in normal mode and in uninstall mode */
-    iRet = lock_card(ctl);
+     * both in normal mode and in uninstall mode,
+     * unless the user disabled the lock with --no-lock-card */
+    if (BOOL_IS_TRUE(gpConfiguration.bLockCard)) {
+        iRet = lock_card(ctl);
+    } else {
+        log_info("Skip locking the ALSA card");
+        iRet = ERR_OK;
+    }
     if (ERR_CODE_IS_ERROR(iRet)) {
         log_error(
             "Another instance is already running on ALSA card '%d'",

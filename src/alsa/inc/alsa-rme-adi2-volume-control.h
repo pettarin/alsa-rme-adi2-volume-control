@@ -24,7 +24,7 @@
 #endif
 
 /* Program version */
-#define PROGRAM_VERSION                             "1.1.1"
+#define PROGRAM_VERSION                             "1.2.0"
 #define PROGRAM_BUILD_DATE                          "2026-12-01"
 
 /* Boolean values */
@@ -161,6 +161,7 @@
 #define DEFAULT_LIST_DEVICE_IDS                     BOOL_FALSE
 #define DEFAULT_LIST_DEVICE_NAMES                   BOOL_FALSE
 #define DEFAULT_LIST_MIDI_DEVICES                   BOOL_FALSE
+#define DEFAULT_LOCK_CARD                           BOOL_TRUE
 #define DEFAULT_MIDI_DEVICE                         MIDI_DEVICE_AUTODETECT
 #define DEFAULT_PRINT_EXIT_CODES                    BOOL_FALSE
 #define DEFAULT_PRINT_LICENSE                       BOOL_FALSE

@@ -8,14 +8,15 @@ All notable changes to this project will be documented in this file.
 > and this project adheres to
 > [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.1] - To be released
+## [1.2.0] - 2026-12-01
 
 ### Added
 
 - Exit code `158`, returned when one of the ALSA control elements
   is removed while the service is running
-- Only one instance per ALSA card is allowed to run: a second instance,
-  including one run with `--uninstall`, exits with the new exit code `159`
+- Exit code `159`, returned when another instance is already running
+  and controlling the same ALSA card
+- Command line option `--no-lock-card`, to disable the lock on the ALSA card
 
 ### Changed
 

@@ -27,6 +27,7 @@ Options:
       --list-midi-devices         List all MIDI devices and exit
   -M, --midi-device STRING        Use the specified MIDI device: 'autodetect' (default) or 'hw:X[,Y[,Z]]'; option --list-midi-devices prints the detected ones
       --no-line12                 Do not install controls for line output 1/2
+      --no-lock-card              If specified, do not lock the ALSA card, allowing more than one instance to run on it
       --no-phones34               Do not install controls for phones output 3/4
       --no-uninstall-on-exit      If specified, do not uninstall ALSA user-defined control elements when the program exits
   -o, --phones34-switch INTEGER   Initial state for phones output 3/4 (0=muted, 1=unmuted, default: 1)
@@ -58,7 +59,7 @@ Examples:
 
 ```bash
 alsa-rme-adi2-volume-control --version
-alsa-rme-adi2-volume-control 1.1.1 (build 2026-12-01)
+alsa-rme-adi2-volume-control 1.2.0 (build 2026-12-01)
 ```
 
 ### Print The Exit Codes
