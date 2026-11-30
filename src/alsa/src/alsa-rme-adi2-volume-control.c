@@ -16,6 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#define _GNU_SOURCE                         /* for ppoll() */
+
 #include <stdio.h>                          /* for stderr, stdout, etc. */
 #include <stdlib.h>                         /* for strtod, strtol, etc. */
 #include <limits.h>                         /* for INT_MAX, INT_MIN */
@@ -25,7 +27,7 @@
 #include <signal.h>                         /* for sig* */
 #include <unistd.h>                         /* for optarg */
 #include <getopt.h>                         /* for getopt_long() */
-#include <poll.h>                           /* for poll() */
+#include <poll.h>                           /* for ppoll() */
 #include <errno.h>                          /* for errno, EINTR, etc. */
 #include <math.h>                           /* for isfinite() */
 #include <alsa/asoundlib.h>                 /* for snd* */
@@ -1633,17 +1635,25 @@ static int monitor_loop(
     int iPollDescriptorsCount = 0;
     int iPollDescriptorsReadCount = 0;
     int iRet = ERR_OK;
+    int iPollErrno = 0;
     int iVolumeNewValue = 0;
     int bSwitchNewValue = 0;
     unsigned short usRevents = 0;
     unsigned int uEventMask = 0;
     OutputControl *pEventFrom = NULL;
     snd_ctl_event_t *event = NULL;
+    sigset_t stSignalsToBlock;
+    sigset_t stOriginalMask;
+
+    /* Signals that stop the service, see the signal handler */
+    sigemptyset(&stSignalsToBlock);
+    sigaddset(&stSignalsToBlock, SIGINT);
+    sigaddset(&stSignalsToBlock, SIGTERM);
 
     /* Allocate stack memory for the event */
     snd_ctl_event_alloca(&event);
 
-    /* Read events in non-blocking mode, so that poll() is the only place
+    /* Read events in non-blocking mode, so that ppoll() is the only place
      * where the monitor loop waits */
     iRet = snd_ctl_nonblock(ctl, 1);
     if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
@@ -1694,19 +1704,40 @@ static int monitor_loop(
 
     /* gbServiceIsRunning can be set to false by the signal handler,
      * interrupting the monitor loop */
-    while (BOOL_IS_TRUE(gbServiceIsRunning)) {
+    for (;;) {
 
-        /* Wait for the next event or signal */
-        iRet = poll(pPollDescriptors, iPollDescriptorsCount, -1);
+        /* Block the termination signals while testing the flag:
+         * a signal arriving from here on stays pending until ppoll(),
+         * which unblocks it atomically as it starts waiting,
+         * so it cannot be missed. */
+        sigprocmask(SIG_BLOCK, &stSignalsToBlock, &stOriginalMask);
+        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
+            sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
+            break;
+        }
+
+        /* Wait for the next event or signal,
+         * then restore the signal mask, so that the rest of the loop
+         * runs with the termination signals unblocked.
+         * errno is saved first, since sigprocmask() might change it. */
+        iRet = ppoll(
+            pPollDescriptors,
+            (nfds_t)iPollDescriptorsCount,
+            NULL,
+            &stOriginalMask
+        );
+        iPollErrno = errno;
+        sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
+
         if (iRet < 0) {
-            /* poll returned an error: inspect errno */
-            if (errno == EINTR) {
-                /* system call poll interrupted by a signal:
-                 * evaluates the loop condition again  */
+            /* ppoll returned an error: inspect its errno */
+            if (iPollErrno == EINTR) {
+                /* system call ppoll interrupted by a signal:
+                 * test the flag again  */
                 continue;
             }
             /* in all other cases (EFAULT, EINVAL, ENOMEM), error out */
-            log_error("Event poll error: %s", strerror(errno));
+            log_error("Event poll error: %s", strerror(iPollErrno));
             return ERR_ERROR_EVENT_POLL;
         }
 
@@ -1834,7 +1865,7 @@ static int monitor_loop(
 
         } /* end of inner while reading all the pending events */
 
-    } /* end of outer while (BOOL_IS_TRUE(gbServiceIsRunning)) */
+    } /* end of outer for (;;), left when gbServiceIsRunning is false */
 
     return ERR_OK;
 }
@@ -2504,7 +2535,7 @@ int main(int argc, char *argv[]) {
     }
 
     /* Set up signal handlers, without setting SA_RESTART
-     * so that poll() returns EINTR when interrupted. */
+     * so that ppoll() returns EINTR when interrupted. */
     struct sigaction sa;
     memset(&sa, 0, sizeof(sa));
     sa.sa_handler = monitor_loop_signal_handler;
