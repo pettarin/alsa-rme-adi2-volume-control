@@ -1931,15 +1931,13 @@ static int validate_device_name(void) {
 /* Return true if the MIDI device in the configuration is supported
  * (or it was not set), and false otherwise. */
 static int validate_midi_device(void) {
-    /* NOTE: not checking if szMIDIDevice is in the form "hw:X[,Y[,Z]]"
+    /* NOTE: for now only check if the string is not empty;
+     *       not checking if szMIDIDevice is in the form "hw:X[,Y[,Z]]"
      *       since the value might be provided by the user and
      *       it is not clear that that form is the only one accepted by ALSA. */
     const char *szMIDIDevice = gpConfiguration.szMIDIDevice;
     size_t cbMIDIDevice = sizeof(gpConfiguration.szMIDIDevice);
-    if (BOOL_IS_TRUE(
-        (strncmp(szMIDIDevice, MIDI_DEVICE_AUTODETECT, cbMIDIDevice) == 0) ||
-        ((strnlen(szMIDIDevice, cbMIDIDevice) > 0))
-    )) {
+    if (BOOL_IS_TRUE(strnlen(szMIDIDevice, cbMIDIDevice) > 0)) {
         return BOOL_TRUE;
     }
     log_error("Invalid midi device: '%s'", gpConfiguration.szMIDIDevice);
@@ -2048,17 +2046,6 @@ static int validate_min_max_db_values(void) {
     size_t cCount = sizeof(pstPairs) / sizeof(pstPairs[0]);
 
     for (size_t i = 0; i < cCount; i++) {
-        if (BOOL_IS_TRUE(!isfinite(pstPairs[i].dValue))) {
-            log_error(
-                "Invalid value '%0.1f' for option '%s': "
-                "it must be (a finite number) between '%0.1f' dB and '%0.1f' dB",
-                pstPairs[i].dValue,
-                pstPairs[i].szOptionName,
-                RME_VALUE_VOLUME_MIN_DB,
-                RME_VALUE_VOLUME_MAX_DB
-            );
-            return BOOL_FALSE;
-        }
         if (BOOL_IS_TRUE(
             (pstPairs[i].dValue < RME_VALUE_VOLUME_MIN_DB) ||
             (pstPairs[i].dValue > RME_VALUE_VOLUME_MAX_DB)
@@ -2128,7 +2115,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  -a, --add-db-metadata INTEGER   Add dB metadata to the volume controls, so that mixers can display dB values (%d=do not add, %d=add, default: %d)\n", BOOL_FALSE, BOOL_TRUE, gpConfiguration.bAddDBMetadata);
     fprintf(pStream, "  -C, --card-number INTEGER       Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones\n");
     fprintf(pStream, "  -d, --device-name STRING        RME device name (case sensitive, default: '%s'); option --list-device-names prints the supported ones\n", DEFAULT_DEVICE_NAME);
-    fprintf(pStream, "  -D, --device-id STRING          RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones\n");
+    fprintf(pStream, "  -D, --device-id INTEGER         RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones\n");
     fprintf(pStream, "      --exit-codes                Print the exit codes\n");
     fprintf(pStream, "  -h, --help                      Print this help\n");
     fprintf(pStream, "      --license                   Print the license\n");
@@ -2137,9 +2124,9 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  -l, --line12-min-db DB          Minimum dB value for line output 1/2, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_LINE12_VOLUME_MIN_DB);
     fprintf(pStream, "  -L, --line12-max-db DB          Maximum dB value for line output 1/2, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_LINE12_VOLUME_MAX_DB);
     fprintf(pStream, "      --list-cards                List all ALSA cards and exit\n");
-    fprintf(pStream, "      --list-device-ids           List all supported device IDs\n");
-    fprintf(pStream, "      --list-device-names         List all supported device names\n");
-    fprintf(pStream, "      --list-midi-devices         List all supported MIDI devices\n");
+    fprintf(pStream, "      --list-device-ids           List all supported device IDs and exit\n");
+    fprintf(pStream, "      --list-device-names         List all supported device names and exit\n");
+    fprintf(pStream, "      --list-midi-devices         List all MIDI devices and exit\n");
     fprintf(pStream, "  -M, --midi-device STRING        Use the specified MIDI device: 'autodetect' (default) or 'hw:X[,Y[,Z]]'; option --list-midi-devices prints the detected ones\n");
     fprintf(pStream, "      --no-line12                 Do not install controls for line output 1/2\n");
     fprintf(pStream, "      --no-phones34               Do not install controls for phones output 3/4\n");
@@ -2299,9 +2286,12 @@ static int parse_args(int argc, char *argv[]) {
                 }
                 break;
             case 'C':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--card-number", optarg, 10, &(gpConfiguration.iCardNumber)
-                ))) {
+                if (
+                    (BOOL_IS_FALSE(parse_integer_option(
+                        "--card-number", optarg, 10, &(gpConfiguration.iCardNumber)
+                    ))) ||
+                    (gpConfiguration.iCardNumber <= CARD_NUMBER_NOT_SET)
+                ) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
                 break;
