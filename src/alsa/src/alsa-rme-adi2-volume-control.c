@@ -2247,6 +2247,29 @@ static int parse_double_option(
     return BOOL_FALSE;
 }
 
+/* Parse the value szValue of the command line option szOption
+ * as a string of size at most cMaxLength (including the NUL terminator),
+ * storing it in *pszResult.
+ * Return true on success; otherwise, log an error and return false. */
+static int parse_fixed_size_string_option(
+    const char *szOption,
+    const char *szValue,
+    size_t cMaxLength,
+    char *pszResult
+) {
+    if (strnlen(szValue, cMaxLength) >= cMaxLength) {
+        log_error(
+            "Invalid value '%s' for option '%s': it must be shorter than %zu characters",
+            szValue,
+            szOption,
+            cMaxLength
+        );
+        return BOOL_FALSE;
+    }
+    safe_strncpy(pszResult, szValue, cMaxLength);
+    return BOOL_TRUE;
+}
+
 static int parse_args(int argc, char *argv[]) {
     struct option long_opts[] = {
         /* keep sorted by long option name; use {0,0,0,0} sentinel to end */
@@ -2306,7 +2329,11 @@ static int parse_args(int argc, char *argv[]) {
                 }
                 break;
             case 'd':
-                safe_strncpy(gpConfiguration.szDeviceName, optarg, DEVICE_NAME_MAX_LENGTH);
+                if (BOOL_IS_FALSE(parse_fixed_size_string_option(
+                    "--device-name", optarg, DEVICE_NAME_MAX_LENGTH, gpConfiguration.szDeviceName
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
                 break;
             case 'D':
                 if (BOOL_IS_FALSE(parse_integer_option(
@@ -2351,7 +2378,11 @@ static int parse_args(int argc, char *argv[]) {
                 }
                 break;
             case 'M':
-                safe_strncpy(gpConfiguration.szMIDIDevice, optarg, MIDI_DEVICE_MAX_LENGTH);
+                if (BOOL_IS_FALSE(parse_fixed_size_string_option(
+                    "--midi-device", optarg, MIDI_DEVICE_MAX_LENGTH, gpConfiguration.szMIDIDevice
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
                 break;
             case 'o':
                 if (BOOL_IS_FALSE(parse_integer_option(
