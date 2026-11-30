@@ -1745,12 +1745,17 @@ static int monitor_loop(
         }
 
         /* Check poll result */
-        snd_ctl_poll_descriptors_revents(
+        iRet = snd_ctl_poll_descriptors_revents(
             ctl,
             pPollDescriptors,
             iPollDescriptorsCount,
             &usRevents
         );
+        if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+            /* usRevents was not set: error out */
+            log_error("Cannot get the poll events: %s", snd_strerror(iRet));
+            return ERR_ERROR_EVENT_POLL;
+        }
         if (usRevents & (POLLERR | POLLHUP | POLLNVAL)) {
             /* The ALSA card was disconnected and/or powered off:
              * error out so that the service terminates
