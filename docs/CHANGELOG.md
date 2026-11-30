@@ -10,6 +10,14 @@ All notable changes to this project will be documented in this file.
 
 ## [1.1.1] - To be released
 
+### Changed
+
+- The monitor loop runs in non-blocking mode
+
+### Fixed
+
+- Minor robustness issues
+
 
 ## [1.1.0] - 2026-11-30
 
