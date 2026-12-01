@@ -7,6 +7,7 @@ are currently being supported with security updates.
 
 | Version  | Supported          |
 | -------- | ------------------ |
+| 2.0.0    | :white_check_mark: |
 | 1.2.0    | :white_check_mark: |
 | 1.1.0    | :x:                |
 | 1.0.2    | :x:                |
