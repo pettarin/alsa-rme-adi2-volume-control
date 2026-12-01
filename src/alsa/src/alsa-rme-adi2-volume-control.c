@@ -3496,7 +3496,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  %s --list-midi-devices\n", sProgramName);
     fprintf(pStream, "  %s --uninstall\n", sProgramName);
     fprintf(pStream, "  %s --verbose --device-name \"%s\"\n", sProgramName, DEVICE_NAME_RME_ADI2_DAC);
-    fprintf(pStream, "  %s --card-number 1 --device-id 0x%02X --line12-min-db -25.0 --line12-max-db 0.0 --line12-volume 70 --line12-switch 1 --no-phones34\n", sProgramName, RME_DEVICE_FAMILY_ADI24_PRO);
+    fprintf(pStream, "  %s --card-number 1 --device-id 0x%02X --line12-min-db -25.0 --line12-max-db 0.0 --initialize-state-from-device 0 --line12-volume 70 --line12-switch 1 --no-phones34\n", sProgramName, RME_DEVICE_FAMILY_ADI24_PRO);
 }
 
 static void print_exit_codes(void) {
