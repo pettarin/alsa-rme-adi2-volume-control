@@ -135,6 +135,13 @@
 #define MIDI_DEVICE_MAX_LENGTH                      32                          /* Max length, in bytes, of a MIDI device (hw:N,x,y) */
 #define UDCE_NAME_MAX_LENGTH                        128                         /* Max length, in bytes, of an ALSA user-defined control element */
 
+/* Constants used to read the state of the RME device */
+#define DISCARD_STALE_INPUT_QUIET_MS                50                          /* The MIDI input is clean after being silent for this time, in ms */
+#define DISCARD_STALE_INPUT_TIMEOUT_MS              500                         /* Max time, in ms, spent discarding what was queued on the MIDI input */
+#define GET_INITIAL_STATE_TIMEOUT_MS                2000                        /* Max time, in ms, to wait for the device to report its initial state */
+#define MIDI_READ_BUFFER_LENGTH                     256                         /* Length, in bytes, of the buffer used to read from the MIDI device */
+#define SYSEX_MESSAGE_MAX_LENGTH                    (RME_SYSEX_MAX_LENGTH + 2)  /* Length, in bytes, of the buffer holding one SysEx message sent by the device */
+
 /* Volume ranges for the ALSA user-defined control elements */
 #define VOL_MIN                                     0                           /* Min volume for the ALSA user-defined control elements */
 #define VOL_MAX                                     100                         /* Max volume for the ALSA user-defined control elements */
@@ -147,8 +154,6 @@
 #define DEVICE_NAME_RME_ADI2_DAC                    "ADI-2 DAC"
 #define DEVICE_NAME_RME_ADI2_PRO                    "ADI-2 Pro"
 #define DEVICE_NAME_RME_ADI24_PRO                   "ADI-2/4 Pro"
-#define INITIAL_VOLUME_VALUE_NOT_SET                (-1)
-#define INITIAL_SWITCH_VALUE_NOT_SET                (-1)
 #define MIDI_DEVICE_AUTODETECT                      "autodetect"
 
 /* CLI/service configuration default values */
@@ -157,6 +162,7 @@
 #define DEFAULT_CARD_NUMBER                         CARD_NUMBER_NOT_SET
 #define DEFAULT_DEVICE_ID                           DEVICE_ID_NOT_SET
 #define DEFAULT_DEVICE_NAME                         DEVICE_NAME_AUTODETECT
+#define DEFAULT_GET_INITIAL_VOLUME_FROM_DEVICE      BOOL_FALSE
 #define DEFAULT_LIST_CARDS                          BOOL_FALSE
 #define DEFAULT_LIST_DEVICE_IDS                     BOOL_FALSE
 #define DEFAULT_LIST_DEVICE_NAMES                   BOOL_FALSE
@@ -167,6 +173,8 @@
 #define DEFAULT_PRINT_LICENSE                       BOOL_FALSE
 #define DEFAULT_PRINT_USAGE                         BOOL_FALSE
 #define DEFAULT_PRINT_VERSION                       BOOL_FALSE
+#define DEFAULT_RESEND_READ_STATE                   BOOL_FALSE
+#define DEFAULT_SYNC_STATE                          BOOL_FALSE
 #define DEFAULT_UNINSTALL                           BOOL_FALSE
 #define DEFAULT_UNINSTALL_ON_EXIT                   BOOL_TRUE
 #define DEFAULT_VERBOSE_LOG                         BOOL_FALSE

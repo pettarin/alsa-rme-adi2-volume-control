@@ -10,6 +10,16 @@ All notable changes to this project will be documented in this file.
 
 ## [2.0.0] - To be released (tentatively on 2026-12-02)
 
+### Added
+
+- Command line option `-g / --get-initial-volume-from-device`
+- Command line option `-r / --resend-read-state`
+- Command line option `-s / --sync-state`
+
+### Removed
+
+- Unused symbols `INITIAL_VOLUME_VALUE_NOT_SET` and `INITIAL_SWITCH_VALUE_NOT_SET`
+
 
 ## [1.2.0] - 2026-12-01
 

@@ -49,11 +49,35 @@
 #define RME_DEVICE_ADI24_PRO_EX             0x73
 #define RME_DEVICE_ADI24_PRO_SE             0x73
 
+/* RME parameters are transferred in 3-byte containers,
+ * both when set by the remote and when sent by the device:
+ *
+ * byte 1: bits 6..3: channel address (3 = line out, 9 = phones 3/4)
+ *         bits 2..0: upper 3 bits of the parameter index
+ * byte 2: bits 6..5: lower 2 bits of the parameter index
+ *         bits 4..0: upper 5 bits of the value
+ * byte 3: bits 6..0: lower 7 bits of the value
+ *
+ * The value is a 12-bit two's complement integer.
+ *
+ * The parameters of an output used here are the volume (index 12,
+ * in units of 0.1 dB) and the mute (index 15, 0 = off, 1 = on):
+ * their indexes share the upper 3 bits, hence they have the same byte 1
+ * (RME_PARAM_LINE or RME_PARAM_PHONES), and they are told apart
+ * by the bits 6..5 of byte 2 (RME_PARAM_VOLUME or RME_PARAM_MUTE).
+ * The other two parameters with the same byte 1 are
+ * the lock volume (index 13, 0x20) and the balance (index 14, 0x40). */
+#define RME_PARAM_CONTAINER_LENGTH          3
+#define RME_PARAM_INDEX_MASK                0x60
+#define RME_PARAM_VALUE_HIGH_MASK           0x1F
+#define RME_PARAM_VALUE_LOW_MASK            0x7F
+
 /* RME output parameters */
 #define RME_PARAM_LINE                      0x1B
 #define RME_PARAM_PHONES                    0x4B
 
-/* RME mute off/on values */
+/* RME volume parameter, and mute parameter with its off/on values */
+#define RME_PARAM_VOLUME                    0x00
 #define RME_PARAM_MUTE                      0x60
 #define RME_VALUE_MUTE_OFF                  0x00
 #define RME_VALUE_MUTE_ON                   0x01
@@ -63,8 +87,15 @@
 #define RME_SYSEX_MANUFACTURER_ID_0         0x00        /* RME manufacturer ID spans 3 bytes */
 #define RME_SYSEX_MANUFACTURER_ID_1         0x20
 #define RME_SYSEX_MANUFACTURER_ID_2         0x0D
-#define RME_SYSEX_COMMAND_SET               0x02
+#define RME_SYSEX_COMMAND_PARAMETERS        0x01        /* device -> remote: parameters, in 3-byte containers */
+#define RME_SYSEX_COMMAND_SET               0x02        /* remote -> device: parameters, in 3-byte containers */
+#define RME_SYSEX_COMMAND_GET               0x03        /* remote -> device: request, followed by the request code */
+#define RME_SYSEX_REQUEST_ALL_SETTINGS      0x09        /* request code: send all settings */
 #define RME_SYSEX_END                       0xF7
+#define RME_SYSEX_HEADER_LENGTH             6           /* SysEx start + manufacturer ID (3 bytes) + device ID + command */
+#define RME_SYSEX_MAX_LENGTH                256         /* Max length, in bytes, of a SysEx message sent by the device */
+#define RME_SYSEX_STATUS_BIT                0x80        /* Set in MIDI status bytes, clear in the data bytes of a SysEx message */
+#define RME_SYSEX_REALTIME_MIN              0xF8        /* MIDI real-time bytes (>= 0xF8) can occur inside a SysEx message */
 
 /* RME volume min/max values */
 #define RME_VALUE_VOLUME_MIN_DB             (-93.8)

@@ -16,95 +16,139 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#define _GNU_SOURCE                         /* for ppoll() */
+#define _GNU_SOURCE                                         /* for ppoll() */
 
-#include <stdio.h>                          /* for stderr, stdout, etc. */
-#include <stdlib.h>                         /* for strtod, strtol, etc. */
-#include <limits.h>                         /* for INT_MAX, INT_MIN */
-#include <ctype.h>                          /* for isspace() */
-#include <stdarg.h>                         /* for va_list */
-#include <string.h>                         /* for str* */
-#include <signal.h>                         /* for sig* */
-#include <unistd.h>                         /* for optarg */
-#include <getopt.h>                         /* for getopt_long() */
-#include <poll.h>                           /* for ppoll() */
-#include <sys/file.h>                       /* for flock() */
-#include <errno.h>                          /* for errno, EINTR, etc. */
-#include <math.h>                           /* for isfinite() */
-#include <alsa/asoundlib.h>                 /* for snd* */
+#include <stdio.h>                                          /* for stderr, stdout, etc. */
+#include <stdlib.h>                                         /* for strtod, strtol, etc. */
+#include <limits.h>                                         /* for INT_MAX, INT_MIN */
+#include <ctype.h>                                          /* for isspace() */
+#include <stdarg.h>                                         /* for va_list */
+#include <string.h>                                         /* for str* */
+#include <signal.h>                                         /* for sig* */
+#include <unistd.h>                                         /* for optarg */
+#include <getopt.h>                                         /* for getopt_long() */
+#include <poll.h>                                           /* for ppoll() */
+#include <sys/file.h>                                       /* for flock() */
+#include <errno.h>                                          /* for errno, EINTR, etc. */
+#include <math.h>                                           /* for isfinite() */
+#include <time.h>                                           /* for clock_gettime() */
+#include <alsa/asoundlib.h>                                 /* for snd* */
 
-#include "rme-adi2.h"                       /* RME ADI-2 specific constants */
-#include "alsa-rme-adi2-volume-control.h"   /* service constants and macros */
+#include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
+#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
 
 
 /* *************************************************************************
  * Local type declarations
  * ************************************************************************* */
 
+/* One controlled output of the RME device while the service runs:
+ * its two ALSA user-defined control elements (volume and switch),
+ * their current values, and what is still to be sent to the device */
 typedef struct {
-    snd_ctl_elem_id_t *pVolumeID;
-    snd_ctl_elem_id_t *pSwitchID;
-    char szUDCEVolumeName[UDCE_NAME_MAX_LENGTH];
-    char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];
-    double dVolumeMaxDB;
-    double dVolumeMinDB;
-    int bInitialized;
-    int bSwitch;
-    int bSwitchLast;
-    int iVolume;
-    int iVolumeLast;
-    unsigned char chRMEDeviceID;
-    unsigned char chRMEOutput;
+    snd_ctl_elem_id_t *pVolumeID;                           /* ID of the volume control element */
+    snd_ctl_elem_id_t *pSwitchID;                           /* ID of the switch (mute) control element */
+    char szUDCEVolumeName[UDCE_NAME_MAX_LENGTH];            /* name of the volume control element */
+    char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];            /* name of the switch (mute) control element */
+    double dVolumeMaxDB;                                    /* volume, in dB, corresponding to VOL_MAX */
+    double dVolumeMinDB;                                    /* volume, in dB, corresponding to VOL_MIN */
+    int bDeviceVolumeOutOfRange;                            /* true if the device last reported a volume outside [dVolumeMinDB, dVolumeMaxDB] */
+    int bInitialized;                                       /* true if the control elements have been created */
+    int bSwitch;                                            /* current switch value: true (mute off) or false (mute on) */
+    int bSwitchLast;                                        /* value of bSwitch when the last change was applied */
+    int bSwitchPending;                                     /* true if bSwitch is not on the device yet */
+    int bVolumePending;                                     /* true if iVolume is not on the device yet */
+    int iVolume;                                            /* current volume value, in [VOL_MIN, VOL_MAX] */
+    int iVolumeLast;                                        /* value of iVolume when the last change was applied */
+    unsigned char chRMEDeviceID;                            /* RME device ID */
+    unsigned char chRMEOutput;                              /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
 } OutputControl;
 
+/* What the RME device last reported for one of its outputs */
 typedef struct {
-    char szUDCEVolumeName[UDCE_NAME_MAX_LENGTH];
-    char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];
-    double dMinDB;
-    double dMaxDB;
-    int bControl;
-    int iStartupVolume;
-    int bStartupSwitch;
-    unsigned char chRMEOutput;
+    double dVolumeDB;                                       /* volume, in dB */
+    int bSwitch;                                            /* mute state, as a switch value: true (mute off) or false (mute on) */
+    int bVolumeKnown;                                       /* true if the volume was reported at least once */
+    int bSwitchKnown;                                       /* true if the mute state was reported at least once */
+    int bVolumeChanged;                                     /* true if the volume was reported since the last sync */
+    int bSwitchChanged;                                     /* true if the mute state was reported since the last sync */
+    unsigned char chRMEOutput;                              /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
+} DeviceOutputState;
+
+/* Reader of the state of the RME device: the MIDI input,
+ * the MIDI SysEx message being assembled from the bytes read from it,
+ * and the state reported so far for each output */
+typedef struct {
+    snd_rawmidi_t *midi;                                    /* MIDI input, non-blocking; NULL when closed */
+    DeviceOutputState stLine12;                             /* state reported for line output 1/2 */
+    DeviceOutputState stPhones34;                           /* state reported for phones output 3/4 */
+    size_t cbMessage;                                       /* number of bytes in pchMessage */
+    int bInMessage;                                         /* true between a SysEx start byte and its end byte */
+    unsigned char chRMEDeviceID;                            /* RME device ID */
+    unsigned char pchMessage[SYSEX_MESSAGE_MAX_LENGTH];     /* SysEx message being assembled */
+} DeviceStateReader;
+
+/* Configuration of one output of the RME device, from the command line:
+ * whether it is controlled, its dB range, and its startup values */
+typedef struct {
+    char szUDCEVolumeName[UDCE_NAME_MAX_LENGTH];            /* name of the volume control element */
+    char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];            /* name of the switch (mute) control element */
+    double dMinDB;                                          /* volume, in dB, corresponding to VOL_MIN */
+    double dMaxDB;                                          /* volume, in dB, corresponding to VOL_MAX */
+    int bControl;                                           /* true if the control elements of the output must be created */
+    int iStartupVolume;                                     /* initial volume value, in [VOL_MIN, VOL_MAX] */
+    int bStartupSwitch;                                     /* initial switch value: true (mute off) or false (mute on) */
+    unsigned char chRMEOutput;                              /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
 } OutputParameters;
 
+/* One supported family of RME ADI-2 devices,
+ * see the DEVICE_FAMILIES table below */
 typedef struct {
-    const char *szDeviceName;
-    unsigned char chDeviceID;
-    int iProbeOrder;
+    const char *szDeviceName;                               /* name of the family, matched against the ALSA card names */
+    unsigned char chDeviceID;                               /* RME device ID of the family */
+    int iProbeOrder;                                        /* position of the family in the autodetection (lower first) */
 } RMEDeviceFamily;
 
+/* Configuration of the service, from the command line options
+ * and from the autodetection of the ALSA card, RME device, and MIDI device */
 typedef struct {
-    OutputParameters stLine12;
-    OutputParameters stPhones34;
-    char szCardHw[CARD_HW_MAX_LENGTH];
-    char szMIDIDevice[MIDI_DEVICE_MAX_LENGTH];
-    char szDeviceName[DEVICE_NAME_MAX_LENGTH];
-    int iCardNumber;
-    int iDeviceID;
-    int bAddDBMetadata;
-    int bListCards;
-    int bListDeviceIDs;
-    int bListDeviceNames;
-    int bListMIDIDevices;
-    int bLockCard;
-    int bPrintExitCodes;
-    int bPrintLicense;
-    int bPrintUsage;
-    int bPrintVersion;
-    int bUninstall;
-    int bUninstallOnExit;
-    int bVerboseLog;
+    OutputParameters stLine12;                              /* parameters of line output 1/2 */
+    OutputParameters stPhones34;                            /* parameters of phones output 3/4 */
+    char szCardHw[CARD_HW_MAX_LENGTH];                      /* ALSA card identifier as "hw:N"; set from iCardNumber */
+    char szMIDIDevice[MIDI_DEVICE_MAX_LENGTH];              /* MIDI device (e.g., "hw:N,x,y"), or MIDI_DEVICE_AUTODETECT */
+    char szDeviceName[DEVICE_NAME_MAX_LENGTH];              /* RME device name, or DEVICE_NAME_AUTODETECT */
+    int iCardNumber;                                        /* ALSA card number, or CARD_NUMBER_NOT_SET */
+    int iDeviceID;                                          /* RME device ID, or DEVICE_ID_NOT_SET */
+    int bAddDBMetadata;                                     /* true to add dB metadata to the volume control elements */
+    int bGetInitialVolumeFromDevice;                        /* true to read the initial state and volume from the device */
+    int bListCards;                                         /* true to list the ALSA cards and exit */
+    int bListDeviceIDs;                                     /* true to list the supported device IDs and exit */
+    int bListDeviceNames;                                   /* true to list the supported device names and exit */
+    int bListMIDIDevices;                                   /* true to list the MIDI devices and exit */
+    int bLockCard;                                          /* true to lock the ALSA card, allowing one instance per card */
+    int bPrintExitCodes;                                    /* true to print the exit codes and exit */
+    int bPrintLicense;                                      /* true to print the license and exit */
+    int bPrintUsage;                                        /* true to print the usage and exit */
+    int bPrintVersion;                                      /* true to print the version and exit */
+    int bResendReadState;                                   /* true to send the volume read from the device back to it */
+    int bSyncState;                                         /* true to reflect the changes made on the device in the ALSA controls */
+    int bUninstall;                                         /* true to uninstall the control elements and exit */
+    int bUninstallOnExit;                                   /* true to uninstall the control elements when the program exits */
+    int bVerboseLog;                                        /* true to enable the verbose log */
 } ServiceConfiguration;
 
+/* A command line option with its double value,
+ * used by the table-driven validation functions */
 typedef struct {
-    char szOptionName[64];
-    double dValue;
+    char szOptionName[64];                                  /* name of the command line option */
+    double dValue;                                          /* value of the option */
 } StringDoublePair;
 
+/* A command line option with its integer value,
+ * used by the table-driven validation functions */
 typedef struct {
-    char szOptionName[64];
-    int iValue;
+    char szOptionName[64];                                  /* name of the command line option */
+    int iValue;                                             /* value of the option */
 } StringIntegerPair;
 
 
@@ -143,6 +187,7 @@ static ServiceConfiguration gpConfiguration = {
     .iCardNumber = DEFAULT_CARD_NUMBER,
     .iDeviceID = DEFAULT_DEVICE_ID,
     .bAddDBMetadata = DEFAULT_ADD_DB_METADATA,
+    .bGetInitialVolumeFromDevice = DEFAULT_GET_INITIAL_VOLUME_FROM_DEVICE,
     .bListCards = DEFAULT_LIST_CARDS,
     .bListDeviceIDs = DEFAULT_LIST_DEVICE_IDS,
     .bListDeviceNames = DEFAULT_LIST_DEVICE_NAMES,
@@ -152,6 +197,8 @@ static ServiceConfiguration gpConfiguration = {
     .bPrintLicense = DEFAULT_PRINT_LICENSE,
     .bPrintUsage = DEFAULT_PRINT_USAGE,
     .bPrintVersion = DEFAULT_PRINT_VERSION,
+    .bResendReadState = DEFAULT_RESEND_READ_STATE,
+    .bSyncState = DEFAULT_SYNC_STATE,
     .bUninstall = DEFAULT_UNINSTALL,
     .bUninstallOnExit = DEFAULT_UNINSTALL_ON_EXIT,
     .bVerboseLog = DEFAULT_VERBOSE_LOG
@@ -1046,6 +1093,58 @@ static int read_alsa_udce_boolean_value(
     return iRet;
 }
 
+/* write the integer value of an ALSA user-defined control element */
+static int write_alsa_udce_integer_value(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    int iValue
+) {
+    int iRet = ERR_OK;
+
+    snd_ctl_elem_value_t *value = NULL;
+    snd_ctl_elem_value_alloca(&value);
+    snd_ctl_elem_value_set_id(value, id);
+    /* idx=0 is the index of the value in the control element */
+    snd_ctl_elem_value_set_integer(value, 0, iValue);
+    iRet = snd_ctl_elem_write(ctl, value);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Unable to write ALSA user-defined control element integer value: %s",
+            snd_strerror(iRet)
+        );
+        return ERR_ERROR_GENERIC;
+    }
+
+    log_verbose("Written integer value %d", iValue);
+    return ERR_OK;
+}
+
+/* write the boolean value of an ALSA user-defined control element */
+static int write_alsa_udce_boolean_value(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    int bValue
+) {
+    int iRet = ERR_OK;
+
+    snd_ctl_elem_value_t *value = NULL;
+    snd_ctl_elem_value_alloca(&value);
+    snd_ctl_elem_value_set_id(value, id);
+    /* idx=0 is the index of the value in the control element */
+    snd_ctl_elem_value_set_boolean(value, 0, bValue);
+    iRet = snd_ctl_elem_write(ctl, value);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Unable to write ALSA user-defined control element boolean value: %s",
+            snd_strerror(iRet)
+        );
+        return ERR_ERROR_GENERIC;
+    }
+
+    log_verbose("Written boolean value %d", bValue);
+    return ERR_OK;
+}
+
 /* Check if an event is generated by the given control element */
 static int is_event_from_udce(snd_ctl_event_t *event, snd_ctl_elem_id_t *id) {
     unsigned int uNumID = snd_ctl_elem_id_get_numid(id);
@@ -1145,7 +1244,8 @@ static int probe_midi_devices_for_card(
         ) &&
         (iDevice >= 0)
     ) {
-        /* this program only writes to the MIDI device: look at output ports */
+        /* this program always writes to the MIDI device, and it reads
+         * from it only if requested: look at output ports */
         snd_rawmidi_info_set_device(info, (unsigned int)iDevice);
         snd_rawmidi_info_set_subdevice(info, 0);
         snd_rawmidi_info_set_stream(info, SND_RAWMIDI_STREAM_OUTPUT);
@@ -1240,6 +1340,11 @@ static void print_midi_devices(void) {
     }
 }
 
+/* Return the name of the given RME output, for logging purposes. */
+static const char *get_output_name(unsigned char chRMEOutput) {
+    return (chRMEOutput == RME_PARAM_LINE) ? "line12" : "phones34";
+}
+
 /* Convert the given volume value (in [VOL_MIN, VOL_MAX])
  * to a dB value (in [dVolumeMinDB, dVolumeMaxDB]), with a linear mapping. */
 static double convert_volume_control_value_to_db(
@@ -1250,14 +1355,34 @@ static double convert_volume_control_value_to_db(
     return dVolumeMinDB + ((dVolumeMaxDB - dVolumeMinDB) * iVolume) / VOL_MAX;
 }
 
-/* Convert the given volume value in dB to the corresponding two bytes
- * that can be sent to the RME ADI-2 device via MIDI SysEx
- * to set that volume. */
-static void convert_db_value_to_sysex_bytes(
+/* Convert the given dB value to a volume value (in [VOL_MIN, VOL_MAX]),
+ * with a linear mapping, rounding to the nearest volume value.
+ *
+ * This is the inverse of convert_volume_control_value_to_db();
+ * dB values below dVolumeMinDB or above dVolumeMaxDB
+ * are mapped to VOL_MIN or VOL_MAX, respectively. */
+static int convert_db_to_volume_control_value(
     double dValueDB,
-    unsigned char *pchHigh,
-    unsigned char *pchLow
+    double dVolumeMinDB,
+    double dVolumeMaxDB
 ) {
+    long lVolume = lround(
+        ((dValueDB - dVolumeMinDB) * VOL_MAX) / (dVolumeMaxDB - dVolumeMinDB)
+    );
+
+    if (lVolume < VOL_MIN) {
+        return VOL_MIN;
+    }
+    if (lVolume > VOL_MAX) {
+        return VOL_MAX;
+    }
+    return (int)lVolume;
+}
+
+/* Convert the given volume value in dB to the corresponding raw value,
+ * in units of 0.1 dB and limited to the range allowed by the device,
+ * that is sent to the RME ADI-2 device to set that volume. */
+static int convert_db_value_to_raw_volume(double dValueDB) {
     int raw = (
         RME_VALUE_RAW_VOLUME_OFFSET
         + (int)lround(dValueDB * RME_VALUE_RAW_VOLUME_MULTIPLIER)
@@ -1270,6 +1395,18 @@ static void convert_db_value_to_sysex_bytes(
     if (raw > RME_VALUE_RAW_VOLUME_MAX) {
         raw = RME_VALUE_RAW_VOLUME_MAX;
     }
+    return raw;
+}
+
+/* Convert the given volume value in dB to the corresponding two bytes
+ * that can be sent to the RME ADI-2 device via MIDI SysEx
+ * to set that volume. */
+static void convert_db_value_to_sysex_bytes(
+    double dValueDB,
+    unsigned char *pchHigh,
+    unsigned char *pchLow
+) {
+    int raw = convert_db_value_to_raw_volume(dValueDB);
 
     /* Assign to the two byte output arguments.
      *
@@ -1277,8 +1414,54 @@ static void convert_db_value_to_sysex_bytes(
      *       in particular the computation of pchHigh:
      *       positive dB values wrap to 00 xx
      *       as the 12-bit encoding requires. */
-    *pchHigh = (raw >> 7) & 0x1F;
-    *pchLow = raw & 0x7F;
+    *pchHigh = (raw >> 7) & RME_PARAM_VALUE_HIGH_MASK;
+    *pchLow = raw & RME_PARAM_VALUE_LOW_MASK;
+}
+
+/* Convert the two value bytes of a volume parameter,
+ * as sent by the RME ADI-2 device via MIDI SysEx,
+ * to the corresponding volume value in dB.
+ *
+ * This is the inverse of convert_db_value_to_sysex_bytes(),
+ * except that the value is not limited to the range allowed
+ * when setting the volume. */
+static double convert_sysex_bytes_to_db(
+    unsigned char chHigh,
+    unsigned char chLow
+) {
+    int raw = (
+        ((chHigh & RME_PARAM_VALUE_HIGH_MASK) << 7) |
+        (chLow & RME_PARAM_VALUE_LOW_MASK)
+    );
+
+    /* The value is a 12-bit two's complement integer:
+     * the upper half of the 12-bit range holds the negative values */
+    if (raw >= (RME_VALUE_RAW_VOLUME_OFFSET / 2)) {
+        raw -= RME_VALUE_RAW_VOLUME_OFFSET;
+    }
+    return (double)raw / RME_VALUE_RAW_VOLUME_MULTIPLIER;
+}
+
+/* Return true if sending the given volume value (in [VOL_MIN, VOL_MAX])
+ * to the RME ADI-2 device would set exactly the given dB value,
+ * at the 0.1 dB resolution of the device, and false otherwise.
+ *
+ * In other words: return true if a device whose volume is dValueDB
+ * already is where the volume value iVolume would put it. */
+static int is_volume_control_value_at_db(
+    int iVolume,
+    double dValueDB,
+    double dVolumeMinDB,
+    double dVolumeMaxDB
+) {
+    int iRawOfVolume = convert_db_value_to_raw_volume(
+        convert_volume_control_value_to_db(iVolume, dVolumeMinDB, dVolumeMaxDB)
+    );
+    int iRawOfValueDB = (
+        RME_VALUE_RAW_VOLUME_OFFSET
+        + (int)lround(dValueDB * RME_VALUE_RAW_VOLUME_MULTIPLIER)
+    );
+    return (iRawOfVolume == iRawOfValueDB) ? BOOL_TRUE : BOOL_FALSE;
 }
 
 /* Send an absolute dB level to ADI-2 via MIDI SysEx */
@@ -1327,7 +1510,7 @@ static int send_db(
         pchSysEx[0], pchSysEx[1], pchSysEx[2], pchSysEx[3], pchSysEx[4],
         pchSysEx[5], pchSysEx[6], pchSysEx[7], pchSysEx[8], pchSysEx[9],
         dValueDB,
-        (chRMEOutput == RME_PARAM_LINE) ? "line12" : "phones34"
+        get_output_name(chRMEOutput)
     );
 
     ssize_t cbWritten = snd_rawmidi_write(midi, pchSysEx, sizeof(pchSysEx));
@@ -1361,14 +1544,14 @@ static int send_volume(
             "SET volume %d == %.1f dB on %s",
             iValue,
             dValueDB,
-            (chRMEOutput == RME_PARAM_LINE) ? "line12" : "phones34"
+            get_output_name(chRMEOutput)
         );
     } else {
         log_error(
             "SET volume %d == %0.1f dB on %s failed: error %d",
             iValue,
             dValueDB,
-            (chRMEOutput == RME_PARAM_LINE) ? "line12" : "phones34",
+            get_output_name(chRMEOutput),
             iRet
         );
     }
@@ -1418,7 +1601,7 @@ static int send_mute(
         pchSysEx[0], pchSysEx[1], pchSysEx[2], pchSysEx[3], pchSysEx[4],
         pchSysEx[5], pchSysEx[6], pchSysEx[7], pchSysEx[8], pchSysEx[9],
         (chRMEValueMute == RME_VALUE_MUTE_ON ? "on" : "off"),
-        (chRMEOutput == RME_PARAM_LINE) ? "line12" : "phones34"
+        get_output_name(chRMEOutput)
     );
 
     ssize_t cbWritten = snd_rawmidi_write(midi, pchSysEx, sizeof(pchSysEx));
@@ -1429,9 +1612,654 @@ static int send_mute(
         log_info(
             "SET mute %s on %s",
             (chRMEValueMute == RME_VALUE_MUTE_ON ? "on" : "off"),
-            (chRMEOutput == RME_PARAM_LINE) ? "line12" : "phones34"
+            get_output_name(chRMEOutput)
         );
     }
+    return ERR_OK;
+}
+
+/* Send the "send all settings" request to ADI-2 via MIDI SysEx.
+ *
+ * The device answers with several MIDI SysEx messages carrying
+ * all its parameters, including the volume and the mute state
+ * of its outputs, in the same 3-byte containers used to set them. */
+static int send_request_all_settings(
+    snd_rawmidi_t *midi,
+    unsigned char chRMEDeviceID
+) {
+    /* Example: request all settings from RME ADI 2/4 PRO SE
+
+       F0 00 20 0D 73 03 09 F7
+       -- -------- -- -- -- --
+       ^  ^        ^  ^  ^  ^
+       |  |        |  |  |  |
+       |  |        |  |  |  +- SysEx end (0xF7)
+       |  |        |  |  +- send all settings (0x09)
+       |  |        |  +- request (0x03)
+       |  |        +- ADI 2/4 PRO SE (0x73)
+       |  +- RME ID (0x00 0x20 0x0D)
+       +- SysEx start (0xF0)
+
+    */
+    unsigned char pchSysEx[] = {
+        RME_SYSEX_START,                /* SysEx start */
+        RME_SYSEX_MANUFACTURER_ID_0,    /* RME manufacturer ID */
+        RME_SYSEX_MANUFACTURER_ID_1,
+        RME_SYSEX_MANUFACTURER_ID_2,
+        chRMEDeviceID,                  /* Device ID */
+        RME_SYSEX_COMMAND_GET,          /* Command: request */
+        RME_SYSEX_REQUEST_ALL_SETTINGS, /* Request: send all settings */
+        RME_SYSEX_END                   /* SysEx end */
+    };
+
+    log_verbose(
+        "WRITE MIDI SysEx: "
+        "%02X %02X %02X %02X %02X %02X %02X %02X"
+        " (request all settings)",
+        pchSysEx[0], pchSysEx[1], pchSysEx[2], pchSysEx[3], pchSysEx[4],
+        pchSysEx[5], pchSysEx[6], pchSysEx[7]
+    );
+
+    ssize_t cbWritten = snd_rawmidi_write(midi, pchSysEx, sizeof(pchSysEx));
+    if (ERR_ALSA_CODE_IS_ERROR(cbWritten)) {
+        log_error("WRITE MIDI SysEx failed: %s", snd_strerror(cbWritten));
+        return ERR_ERROR_GENERIC;
+    }
+    return ERR_OK;
+}
+
+
+/* *************************************************************************
+ * Device State
+ * ************************************************************************* */
+
+/* Wait until at least one of the given poll descriptors is ready,
+ * a termination signal arrives, or iTimeoutMs milliseconds have passed
+ * (a negative iTimeoutMs means no timeout).
+ *
+ * Return ERR_OK in all these cases: the caller must test
+ * gbServiceIsRunning first, and then the revents of the descriptors,
+ * which are all zero unless a descriptor is ready.
+ * Return ERR_ERROR_EVENT_POLL if the wait failed.
+ *
+ * NOTE: this is the only place where the service waits. */
+static int wait_for_events(
+    struct pollfd *pPollDescriptors,
+    nfds_t cPollDescriptors,
+    int iTimeoutMs
+) {
+    int iRet = ERR_OK;
+    int iPollErrno = 0;
+    sigset_t stSignalsToBlock;
+    sigset_t stOriginalMask;
+    struct timespec stTimeout;
+    struct timespec *pTimeout = NULL;
+
+    /* Signals that stop the service, see the signal handler */
+    sigemptyset(&stSignalsToBlock);
+    sigaddset(&stSignalsToBlock, SIGINT);
+    sigaddset(&stSignalsToBlock, SIGTERM);
+
+    if (iTimeoutMs >= 0) {
+        stTimeout.tv_sec = iTimeoutMs / 1000;
+        stTimeout.tv_nsec = (iTimeoutMs % 1000) * 1000000L;
+        pTimeout = &stTimeout;
+    }
+
+    /* ppoll() does not touch the revents if it fails or is not called */
+    for (nfds_t i = 0; i < cPollDescriptors; i++) {
+        pPollDescriptors[i].revents = 0;
+    }
+
+    /* Block the termination signals while testing the flag:
+     * a signal arriving from here on stays pending until ppoll(),
+     * which unblocks it atomically as it starts waiting,
+     * so it cannot be missed. */
+    sigprocmask(SIG_BLOCK, &stSignalsToBlock, &stOriginalMask);
+    if (BOOL_IS_FALSE(gbServiceIsRunning)) {
+        sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
+        return ERR_OK;
+    }
+
+    /* Wait for the next event, signal, or timeout,
+     * then restore the signal mask, so that the caller
+     * runs with the termination signals unblocked.
+     * errno is saved first, since sigprocmask() might change it. */
+    iRet = ppoll(
+        pPollDescriptors,
+        cPollDescriptors,
+        pTimeout,
+        &stOriginalMask
+    );
+    iPollErrno = errno;
+    sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
+
+    if (ERR_SYSCALL_CODE_IS_ERROR(iRet)) {
+        /* ppoll returned an error: inspect its errno */
+        if (iPollErrno == EINTR) {
+            /* system call ppoll interrupted by a signal:
+             * the caller tests the flag again */
+            return ERR_OK;
+        }
+        /* in all other cases (EFAULT, EINVAL, ENOMEM), error out */
+        log_error("Event poll error: %s", strerror(iPollErrno));
+        return ERR_ERROR_EVENT_POLL;
+    }
+
+    return ERR_OK;
+}
+
+/* Return the current value of the monotonic clock, in milliseconds. */
+static long long get_monotonic_time_ms(void) {
+    struct timespec stNow;
+    clock_gettime(CLOCK_MONOTONIC, &stNow);
+    return ((long long)stNow.tv_sec * 1000LL) + (stNow.tv_nsec / 1000000L);
+}
+
+/* Initialize the given device state reader for the device
+ * with the given ID: the MIDI input is closed, no message is
+ * being assembled, and nothing is known about the outputs. */
+static void init_device_state_reader(
+    DeviceStateReader *pReader,
+    unsigned char chRMEDeviceID
+) {
+    memset(pReader, 0, sizeof(*pReader));
+    pReader->chRMEDeviceID = chRMEDeviceID;
+    pReader->stLine12.chRMEOutput = RME_PARAM_LINE;
+    pReader->stPhones34.chRMEOutput = RME_PARAM_PHONES;
+}
+
+/* Open the MIDI input of the given MIDI device.
+ *
+ * Return ERR_OK on success, or an error otherwise,
+ * for instance if the MIDI input is in use by another process. */
+static int open_device_state_reader(
+    DeviceStateReader *pReader,
+    const char *szMIDIDevice
+) {
+    int iRet = ERR_OK;
+
+    /* NOTE: the MIDI input can be opened by one process at a time.
+     *       With the flag SND_RAWMIDI_NONBLOCK the open fails at once
+     *       (-EBUSY) if the MIDI input is in use, instead of sleeping
+     *       until it is free, and the reads never wait for data. */
+    iRet = snd_rawmidi_open(
+        &(pReader->midi),
+        NULL,
+        szMIDIDevice,
+        SND_RAWMIDI_NONBLOCK
+    );
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Cannot open MIDI device '%s' for reading: %s",
+            szMIDIDevice,
+            snd_strerror(iRet)
+        );
+        pReader->midi = NULL;
+        return ERR_ERROR_GENERIC;
+    }
+    log_verbose("Opened MIDI device '%s' for reading", szMIDIDevice);
+    return ERR_OK;
+}
+
+/* Close the MIDI input of the given device state reader, if open.
+ * The state reported so far for each output is not modified. */
+static void close_device_state_reader(DeviceStateReader *pReader) {
+    if (pReader->midi == NULL) {
+        return;
+    }
+    snd_rawmidi_close(pReader->midi);
+    pReader->midi = NULL;
+    log_verbose("Closed raw MIDI input object");
+}
+
+/* Return the state of the given RME output held by the reader,
+ * or NULL if chRMEOutput is not one of the outputs. */
+static DeviceOutputState *get_device_output_state(
+    DeviceStateReader *pReader,
+    unsigned char chRMEOutput
+) {
+    if (chRMEOutput == pReader->stLine12.chRMEOutput) {
+        return &(pReader->stLine12);
+    }
+    if (chRMEOutput == pReader->stPhones34.chRMEOutput) {
+        return &(pReader->stPhones34);
+    }
+    return NULL;
+}
+
+/* Parse the complete MIDI SysEx message held by the reader,
+ * storing the volume and the mute state of the outputs that it carries.
+ *
+ * Only the messages carrying parameters, sent by the device
+ * with the ID of the reader, are considered; any other message
+ * (e.g., the status message sent every second) is ignored.
+ *
+ * NOTE: this function and parse_device_midi_byte() only touch
+ *       the reader: they use neither the MIDI device nor the ALSA card. */
+static void parse_device_sysex_message(DeviceStateReader *pReader) {
+    /* Example: parameters sent by RME ADI 2/4 PRO SE (excerpt)
+
+       F0 00 20 0D 73 01 ... 1B 1B 73 1B 20 00 1B 40 00 1B 60 00 ... F7
+       -- -------- -- --     -------- -------- -------- --------     --
+       ^  ^        ^  ^      ^        ^        ^        ^            ^
+       |  |        |  |      |        |        |        |            |
+       |  |        |  |      |        |        |        |            +- SysEx end (0xF7)
+       |  |        |  |      |        |        |        +- line 1/2 (0x1B), mute (0x60), off (0x00)
+       |  |        |  |      |        |        +- line 1/2 (0x1B), balance (0x40): ignored
+       |  |        |  |      |        +- line 1/2 (0x1B), lock volume (0x20): ignored
+       |  |        |  |      +- line 1/2 (0x1B), volume (0x00), -52.5 dB
+       |  |        |  +- parameters (0x01)
+       |  |        +- ADI 2/4 PRO SE (0x73)
+       |  +- RME ID (0x00 0x20 0x0D)
+       +- SysEx start (0xF0)
+
+    */
+    const unsigned char *pchMessage = pReader->pchMessage;
+    size_t cbBody = 0;
+    DeviceOutputState *pDeviceOutputState = NULL;
+    unsigned char chHigh = 0;
+    unsigned char chLow = 0;
+    int iValue = 0;
+
+    if (
+        (pReader->cbMessage < (RME_SYSEX_HEADER_LENGTH + 1)) ||
+        (pchMessage[1] != RME_SYSEX_MANUFACTURER_ID_0) ||
+        (pchMessage[2] != RME_SYSEX_MANUFACTURER_ID_1) ||
+        (pchMessage[3] != RME_SYSEX_MANUFACTURER_ID_2) ||
+        (pchMessage[4] != pReader->chRMEDeviceID) ||
+        (pchMessage[5] != RME_SYSEX_COMMAND_PARAMETERS)
+    ) {
+        /* not a parameters message from our device: ignore it */
+        return;
+    }
+
+    /* The body, between the header and the SysEx end byte,
+     * must be made of whole containers */
+    cbBody = pReader->cbMessage - RME_SYSEX_HEADER_LENGTH - 1;
+    if ((cbBody % RME_PARAM_CONTAINER_LENGTH) != 0) {
+        /* malformed message: ignore it */
+        return;
+    }
+
+    /* NOTE: the containers must be walked from the start of the body,
+     *       without searching for the bytes of the outputs,
+     *       which can also occur as value bytes of other parameters. */
+    for (
+        size_t i = RME_SYSEX_HEADER_LENGTH;
+        i < (RME_SYSEX_HEADER_LENGTH + cbBody);
+        i += RME_PARAM_CONTAINER_LENGTH
+    ) {
+        pDeviceOutputState = get_device_output_state(pReader, pchMessage[i]);
+        if (pDeviceOutputState == NULL) {
+            /* not a parameter of one of the outputs: skip it */
+            continue;
+        }
+        chHigh = pchMessage[i + 1];
+        chLow = pchMessage[i + 2];
+
+        if ((chHigh & RME_PARAM_INDEX_MASK) == RME_PARAM_VOLUME) {
+            pDeviceOutputState->dVolumeDB = convert_sysex_bytes_to_db(chHigh, chLow);
+            pDeviceOutputState->bVolumeKnown = BOOL_TRUE;
+            pDeviceOutputState->bVolumeChanged = BOOL_TRUE;
+            log_verbose(
+                "READ MIDI SysEx: %02X %02X %02X (volume: %.1f dB, output: %s)",
+                pchMessage[i],
+                chHigh,
+                chLow,
+                pDeviceOutputState->dVolumeDB,
+                get_output_name(pDeviceOutputState->chRMEOutput)
+            );
+        } else if ((chHigh & RME_PARAM_INDEX_MASK) == RME_PARAM_MUTE) {
+            iValue = (
+                ((chHigh & RME_PARAM_VALUE_HIGH_MASK) << 7) |
+                (chLow & RME_PARAM_VALUE_LOW_MASK)
+            );
+            if ((iValue != RME_VALUE_MUTE_OFF) && (iValue != RME_VALUE_MUTE_ON)) {
+                /* neither off nor on: skip it */
+                continue;
+            }
+            /* the switch is enabled when the mute is off */
+            pDeviceOutputState->bSwitch = (
+                (iValue == RME_VALUE_MUTE_OFF) ? BOOL_TRUE : BOOL_FALSE
+            );
+            pDeviceOutputState->bSwitchKnown = BOOL_TRUE;
+            pDeviceOutputState->bSwitchChanged = BOOL_TRUE;
+            log_verbose(
+                "READ MIDI SysEx: %02X %02X %02X (mute: %s, output: %s)",
+                pchMessage[i],
+                chHigh,
+                chLow,
+                (iValue == RME_VALUE_MUTE_ON) ? "on" : "off",
+                get_output_name(pDeviceOutputState->chRMEOutput)
+            );
+        }
+        /* any other parameter (lock volume, balance): skip it */
+    }
+}
+
+/* Feed one byte read from the MIDI input to the reader,
+ * which assembles the MIDI SysEx messages, possibly received
+ * in several chunks, and parses each of them when it is complete. */
+static void parse_device_midi_byte(
+    DeviceStateReader *pReader,
+    unsigned char chByte
+) {
+    if (chByte >= RME_SYSEX_REALTIME_MIN) {
+        /* MIDI real-time byte, which can occur anywhere,
+         * even inside a SysEx message: skip it */
+        return;
+    }
+
+    if (chByte == RME_SYSEX_START) {
+        /* start a new message, dropping any incomplete one */
+        pReader->pchMessage[0] = chByte;
+        pReader->cbMessage = 1;
+        pReader->bInMessage = BOOL_TRUE;
+        return;
+    }
+
+    if (BOOL_IS_FALSE(pReader->bInMessage)) {
+        /* not inside a SysEx message: skip the byte */
+        return;
+    }
+
+    if (chByte == RME_SYSEX_END) {
+        /* the message is complete: parse it */
+        pReader->pchMessage[pReader->cbMessage] = chByte;
+        pReader->cbMessage += 1;
+        parse_device_sysex_message(pReader);
+        pReader->cbMessage = 0;
+        pReader->bInMessage = BOOL_FALSE;
+        return;
+    }
+
+    if (
+        /* any other status byte ends the message without completing it */
+        (chByte & RME_SYSEX_STATUS_BIT) ||
+        /* the message is too long: no room left for the SysEx end byte */
+        (pReader->cbMessage >= (SYSEX_MESSAGE_MAX_LENGTH - 1))
+    ) {
+        /* drop the message */
+        pReader->cbMessage = 0;
+        pReader->bInMessage = BOOL_FALSE;
+        return;
+    }
+
+    pReader->pchMessage[pReader->cbMessage] = chByte;
+    pReader->cbMessage += 1;
+}
+
+/* Read all the bytes available on the MIDI input, without waiting.
+ *
+ * If bParse is true, the bytes are fed to the parser of the reader;
+ * otherwise, they are dropped.
+ * If pcbRead is not NULL, the number of bytes read is stored in it.
+ *
+ * Return ERR_OK if no error occurred,
+ * ERR_ERROR_CARD_DISCONNECTED if the device is no longer available,
+ * or a generic error otherwise. */
+static int read_device_midi_bytes(
+    DeviceStateReader *pReader,
+    int bParse,
+    size_t *pcbRead
+) {
+    unsigned char pchBuffer[MIDI_READ_BUFFER_LENGTH];
+    ssize_t cbRead = 0;
+    size_t cbTotal = 0;
+    int iRet = ERR_OK;
+
+    for (;;) {
+        cbRead = snd_rawmidi_read(pReader->midi, pchBuffer, sizeof(pchBuffer));
+        if ((cbRead == 0) || (cbRead == -EAGAIN) || (cbRead == -EINTR)) {
+            /* no more bytes available, or interrupted by a signal */
+            break;
+        }
+        if (cbRead == -ENODEV) {
+            /* same as the POLLERR | POLLHUP | POLLNVAL case
+             * in the monitor loop */
+            log_error("The ALSA card was disconnected");
+            iRet = ERR_ERROR_CARD_DISCONNECTED;
+            break;
+        }
+        if (ERR_ALSA_CODE_IS_ERROR(cbRead)) {
+            log_error("READ MIDI SysEx failed: %s", snd_strerror(cbRead));
+            iRet = ERR_ERROR_GENERIC;
+            break;
+        }
+        cbTotal += (size_t)cbRead;
+        if (BOOL_IS_TRUE(bParse)) {
+            for (ssize_t i = 0; i < cbRead; i++) {
+                parse_device_midi_byte(pReader, pchBuffer[i]);
+            }
+        }
+    }
+
+    if (pcbRead != NULL) {
+        *pcbRead = cbTotal;
+    }
+    return iRet;
+}
+
+/* Read all the bytes available on the MIDI input, without waiting,
+ * updating the state of the outputs held by the reader
+ * with the volume and mute state reported by the device.
+ *
+ * Return ERR_OK if no error occurred, or an error otherwise,
+ * see read_device_midi_bytes(). */
+static int read_device_state(DeviceStateReader *pReader) {
+    return read_device_midi_bytes(pReader, BOOL_TRUE, NULL);
+}
+
+/* Wait until the device has sent something on the MIDI input,
+ * a termination signal arrives, or iTimeoutMs milliseconds have passed.
+ *
+ * Return ERR_OK in all these cases: the caller must test
+ * gbServiceIsRunning first, and then read the MIDI input.
+ * Return ERR_ERROR_CARD_DISCONNECTED if the device is no longer available,
+ * or another error if the wait failed. */
+static int wait_for_device_messages(
+    DeviceStateReader *pReader,
+    int iTimeoutMs
+) {
+    int iPollDescriptorsCount = 0;
+    int iPollDescriptorsReadCount = 0;
+    int iRet = ERR_OK;
+    unsigned short usRevents = 0;
+
+    iPollDescriptorsCount = snd_rawmidi_poll_descriptors_count(pReader->midi);
+    if (iPollDescriptorsCount < 1) {
+        log_error(
+            "Invalid MIDI poll descriptor count: %d",
+            iPollDescriptorsCount
+        );
+        return ERR_ERROR_GENERIC;
+    }
+    struct pollfd pPollDescriptors[iPollDescriptorsCount];
+    memset(pPollDescriptors, 0, sizeof(pPollDescriptors));
+    iPollDescriptorsReadCount = snd_rawmidi_poll_descriptors(
+        pReader->midi,
+        pPollDescriptors,
+        (unsigned int)iPollDescriptorsCount
+    );
+    if (iPollDescriptorsReadCount != iPollDescriptorsCount) {
+        log_error(
+            "Not all MIDI poll descriptors were read. Expected '%d' but got '%d'.",
+            iPollDescriptorsCount,
+            iPollDescriptorsReadCount
+        );
+        return ERR_ERROR_GENERIC;
+    }
+
+    iRet = wait_for_events(
+        pPollDescriptors,
+        (nfds_t)iPollDescriptorsCount,
+        iTimeoutMs
+    );
+    if (ERR_CODE_IS_ERROR(iRet)) {
+        return iRet;
+    }
+
+    iRet = snd_rawmidi_poll_descriptors_revents(
+        pReader->midi,
+        pPollDescriptors,
+        (unsigned int)iPollDescriptorsCount,
+        &usRevents
+    );
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        /* usRevents was not set: error out */
+        log_error("Cannot get the MIDI poll events: %s", snd_strerror(iRet));
+        return ERR_ERROR_EVENT_POLL;
+    }
+    if (usRevents & (POLLERR | POLLHUP | POLLNVAL)) {
+        log_error("The ALSA card was disconnected");
+        return ERR_ERROR_CARD_DISCONNECTED;
+    }
+    return ERR_OK;
+}
+
+/* Discard what the device queued for the MIDI input before it was opened.
+ *
+ * Once it has received a valid message, the device keeps sending
+ * its status and the changes of its parameters, even when nobody
+ * is reading them; what it queued in the meantime is delivered
+ * as soon as the MIDI input is read for the first time.
+ * These messages are stale: a volume they carry might no longer be
+ * the volume of the device. They are dropped by reading the MIDI input
+ * until it stays silent for DISCARD_STALE_INPUT_QUIET_MS
+ * (the device sends its status once per second),
+ * for at most DISCARD_STALE_INPUT_TIMEOUT_MS.
+ *
+ * Return ERR_OK if the MIDI input was drained or a termination signal
+ * arrived (the caller must test gbServiceIsRunning),
+ * or an error otherwise. */
+static int discard_stale_device_messages(DeviceStateReader *pReader) {
+    long long llDeadline = 0;
+    size_t cbRead = 0;
+    size_t cbDiscarded = 0;
+    int bWaited = BOOL_FALSE;
+    int iRet = ERR_OK;
+
+    llDeadline = get_monotonic_time_ms() + DISCARD_STALE_INPUT_TIMEOUT_MS;
+    for (;;) {
+        /* NOTE: the kernel starts capturing the MIDI input
+         *       at the first read, not when it is opened. */
+        iRet = read_device_midi_bytes(pReader, BOOL_FALSE, &cbRead);
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            return iRet;
+        }
+        cbDiscarded += cbRead;
+        if (
+            /* nothing arrived during the last wait: the input is silent */
+            (BOOL_IS_TRUE(bWaited) && (cbRead == 0)) ||
+            (get_monotonic_time_ms() >= llDeadline)
+        ) {
+            break;
+        }
+
+        iRet = wait_for_device_messages(pReader, DISCARD_STALE_INPUT_QUIET_MS);
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            return iRet;
+        }
+        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
+            break;
+        }
+        bWaited = BOOL_TRUE;
+    }
+
+    if (cbDiscarded > 0) {
+        log_verbose(
+            "Discarded %zu byte(s) queued by the device on the MIDI input",
+            cbDiscarded
+        );
+    }
+    return ERR_OK;
+}
+
+/* Get the initial state (volume, mute) of the controlled outputs
+ * from the ADI-2 device: request all its settings and wait
+ * until it has reported the volume and the mute state of each
+ * controlled output, for at most GET_INITIAL_STATE_TIMEOUT_MS.
+ *
+ * The values reported are held by the reader, whose bVolumeKnown
+ * and bSwitchKnown flags tell which values were actually received.
+ *
+ * Return ERR_OK if the wait ended, even if some values are missing,
+ * or if a termination signal arrived (the caller must test
+ * gbServiceIsRunning); return an error otherwise. */
+static int get_initial_state_from_device(
+    snd_rawmidi_t *midi,
+    DeviceStateReader *pReader,
+    OutputParameters *pOutputParameters[],
+    size_t cOutputParameters
+) {
+    const DeviceOutputState *pDeviceOutputState = NULL;
+    long long llNow = 0;
+    long long llDeadline = 0;
+    int bComplete = BOOL_FALSE;
+    int iRet = ERR_OK;
+
+    log_info("Reading the initial state from the device");
+
+    iRet = send_request_all_settings(midi, pReader->chRMEDeviceID);
+    if (ERR_CODE_IS_ERROR(iRet)) {
+        /* the device cannot answer: do not wait for it */
+        return ERR_OK;
+    }
+
+    llDeadline = get_monotonic_time_ms() + GET_INITIAL_STATE_TIMEOUT_MS;
+    for (;;) {
+        /* Check if everything needed has been reported */
+        bComplete = BOOL_TRUE;
+        for (size_t i = 0; i < cOutputParameters; i++) {
+            if (BOOL_IS_FALSE(pOutputParameters[i]->bControl)) {
+                continue;
+            }
+            pDeviceOutputState = get_device_output_state(
+                pReader,
+                pOutputParameters[i]->chRMEOutput
+            );
+            if (
+                (pDeviceOutputState == NULL) ||
+                BOOL_IS_FALSE(pDeviceOutputState->bVolumeKnown) ||
+                BOOL_IS_FALSE(pDeviceOutputState->bSwitchKnown)
+            ) {
+                bComplete = BOOL_FALSE;
+                break;
+            }
+        }
+        if (BOOL_IS_TRUE(bComplete)) {
+            break;
+        }
+
+        llNow = get_monotonic_time_ms();
+        if (llNow >= llDeadline) {
+            log_info(
+                "The device did not report its whole state within %d ms",
+                GET_INITIAL_STATE_TIMEOUT_MS
+            );
+            break;
+        }
+
+        iRet = wait_for_device_messages(pReader, (int)(llDeadline - llNow));
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            return iRet;
+        }
+        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
+            return ERR_OK;
+        }
+        iRet = read_device_state(pReader);
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            return iRet;
+        }
+    }
+
+    /* What was reported is the initial state, not a change to be synced */
+    pReader->stLine12.bVolumeChanged = BOOL_FALSE;
+    pReader->stLine12.bSwitchChanged = BOOL_FALSE;
+    pReader->stPhones34.bVolumeChanged = BOOL_FALSE;
+    pReader->stPhones34.bSwitchChanged = BOOL_FALSE;
+
     return ERR_OK;
 }
 
@@ -1468,10 +2296,107 @@ static int control_has_new_state(OutputControl *pOutputControl) {
     ) ? BOOL_TRUE : BOOL_FALSE;
 }
 
+/* Return true if a volume read from the device must be sent back to it,
+ * and false otherwise.
+ *
+ * It must be sent back only if requested (--resend-read-state)
+ * and if the device is not already where the volume value iVolume,
+ * which represents the read dValueDB in the control, would put it:
+ * that is, if dValueDB is not on the grid of the volume values,
+ * or it is outside [dVolumeMinDB, dVolumeMaxDB].
+ * Sending nothing when the device is already there
+ * is what keeps reading and resending from looping. */
+static int is_volume_resend_needed(
+    int iVolume,
+    double dValueDB,
+    double dVolumeMinDB,
+    double dVolumeMaxDB
+) {
+    return (
+        BOOL_IS_TRUE(gpConfiguration.bResendReadState) &&
+        BOOL_IS_FALSE(is_volume_control_value_at_db(
+            iVolume,
+            dValueDB,
+            dVolumeMinDB,
+            dVolumeMaxDB
+        ))
+    ) ? BOOL_TRUE : BOOL_FALSE;
+}
+
+/* Keep track of whether the volume of the device is outside
+ * the dB range of the given output control, given the volume dValueDB
+ * that the device just reported, and log it when it leaves the range:
+ * from then on, the control can only show VOL_MIN or VOL_MAX.
+ *
+ * NOTE: it is logged once, not for each volume reported
+ *       while the device stays outside the range. */
+static void track_device_volume_range(
+    OutputControl *pOutputControl,
+    double dValueDB
+) {
+    int bOutOfRange = (
+        (dValueDB < pOutputControl->dVolumeMinDB) ||
+        (dValueDB > pOutputControl->dVolumeMaxDB)
+    ) ? BOOL_TRUE : BOOL_FALSE;
+
+    if (
+        BOOL_IS_TRUE(bOutOfRange) &&
+        BOOL_IS_FALSE(pOutputControl->bDeviceVolumeOutOfRange)
+    ) {
+        log_info(
+            "The volume %.1f dB of %s on the device is outside "
+            "[%.1f, %.1f] dB: the ALSA control shows %d",
+            dValueDB,
+            get_output_name(pOutputControl->chRMEOutput),
+            pOutputControl->dVolumeMinDB,
+            pOutputControl->dVolumeMaxDB,
+            pOutputControl->iVolume
+        );
+    }
+    pOutputControl->bDeviceVolumeOutOfRange = bOutOfRange;
+}
+
+/* Log the volume and/or the mute state of the given output control
+ * that were just taken from the device. dValueDB is the volume
+ * reported by the device, represented by the volume value of the control. */
+static void log_state_from_device(
+    const OutputControl *pOutputControl,
+    int bLogVolume,
+    double dValueDB,
+    int bLogSwitch
+) {
+    const char *szOutputName = get_output_name(pOutputControl->chRMEOutput);
+
+    if (BOOL_IS_TRUE(bLogVolume)) {
+        log_info(
+            "GET volume %d == %.1f dB on %s",
+            pOutputControl->iVolume,
+            dValueDB,
+            szOutputName
+        );
+    }
+    if (BOOL_IS_TRUE(bLogSwitch)) {
+        log_info(
+            "GET mute %s on %s",
+            BOOL_IS_TRUE(pOutputControl->bSwitch) ? "off" : "on",
+            szOutputName
+        );
+    }
+}
+
+/* Initialize the given output control and create its control elements.
+ *
+ * If pDeviceOutputState is NULL, the initial volume and mute state
+ * are the startup values in pOutputParameters, to be sent to the device.
+ * Otherwise, they are the values that the device reported, which are
+ * not sent to the device (unless the volume must be resent, see
+ * is_volume_resend_needed()); a value that the device did not report
+ * falls back to its startup value, to be sent to the device. */
 static int init_output_control(
     snd_ctl_t *ctl,
     unsigned char chRMEDeviceID,
     OutputParameters *pOutputParameters,
+    const DeviceOutputState *pDeviceOutputState,
     OutputControl *pOutputControl
 ) {
     int iRet = ERR_OK;
@@ -1484,14 +2409,73 @@ static int init_output_control(
     pOutputControl->chRMEDeviceID = chRMEDeviceID;
     pOutputControl->chRMEOutput = pOutputParameters->chRMEOutput;
 
-    /* set the initial values for bSwitch, iVolume, bSwitchLast, iVolumeLast */
-    pOutputControl->iVolume = pOutputParameters->iStartupVolume;
-    pOutputControl->bSwitch = pOutputParameters->bStartupSwitch;
-    save_volume_switch_values(pOutputControl);
-
-    /* set the min and max volume DB */
+    /* set the min and max volume DB: they are needed below
+     * to convert the volume reported by the device */
     pOutputControl->dVolumeMinDB = pOutputParameters->dMinDB;
     pOutputControl->dVolumeMaxDB = pOutputParameters->dMaxDB;
+
+    /* set the initial values for bSwitch and iVolume to the startup values,
+     * which are not on the device yet */
+    pOutputControl->iVolume = pOutputParameters->iStartupVolume;
+    pOutputControl->bSwitch = pOutputParameters->bStartupSwitch;
+    pOutputControl->bVolumePending = BOOL_TRUE;
+    pOutputControl->bSwitchPending = BOOL_TRUE;
+
+    /* replace them with the values reported by the device, if any */
+    if (pDeviceOutputState != NULL) {
+        if (BOOL_IS_TRUE(pDeviceOutputState->bVolumeKnown)) {
+            pOutputControl->iVolume = convert_db_to_volume_control_value(
+                pDeviceOutputState->dVolumeDB,
+                pOutputControl->dVolumeMinDB,
+                pOutputControl->dVolumeMaxDB
+            );
+            pOutputControl->bVolumePending = is_volume_resend_needed(
+                pOutputControl->iVolume,
+                pDeviceOutputState->dVolumeDB,
+                pOutputControl->dVolumeMinDB,
+                pOutputControl->dVolumeMaxDB
+            );
+        } else {
+            log_info(
+                "The device did not report the volume of %s: "
+                "using the startup value %d",
+                get_output_name(pOutputControl->chRMEOutput),
+                pOutputControl->iVolume
+            );
+        }
+        if (BOOL_IS_TRUE(pDeviceOutputState->bSwitchKnown)) {
+            pOutputControl->bSwitch = pDeviceOutputState->bSwitch;
+            pOutputControl->bSwitchPending = BOOL_FALSE;
+        } else {
+            log_info(
+                "The device did not report the mute state of %s: "
+                "using the startup value %d",
+                get_output_name(pOutputControl->chRMEOutput),
+                pOutputControl->bSwitch
+            );
+        }
+        log_state_from_device(
+            pOutputControl,
+            pDeviceOutputState->bVolumeKnown,
+            pDeviceOutputState->dVolumeDB,
+            BOOL_FALSE
+        );
+        if (BOOL_IS_TRUE(pDeviceOutputState->bVolumeKnown)) {
+            track_device_volume_range(
+                pOutputControl,
+                pDeviceOutputState->dVolumeDB
+            );
+        }
+        log_state_from_device(
+            pOutputControl,
+            BOOL_FALSE,
+            0.0,
+            pDeviceOutputState->bSwitchKnown
+        );
+    }
+
+    /* set bSwitchLast and iVolumeLast */
+    save_volume_switch_values(pOutputControl);
 
     /* copy the UDCE names, they will be used for logging and querying */
     safe_strncpy(
@@ -1590,6 +2574,231 @@ cleanup:
 }
 
 
+/* Send to the MIDI device the part of the state (mute, volume)
+ * of the given output control that is not on the device yet,
+ * as tracked by its bSwitchPending and bVolumePending flags.
+ *
+ * The mute state is sent if it is pending.
+ * The volume is sent if it is pending and the output is not muted:
+ * the volume of a muted output stays pending until the output is unmuted.
+ *
+ * NOTE: this is the only function sending the mute state and the volume
+ *       to the MIDI device. The errors from the send_() functions
+ *       are ignored, but a value that could not be sent stays pending. */
+static void apply_pending_state(
+    snd_rawmidi_t *midi,
+    OutputControl *pOutputControl
+) {
+    int iRet = ERR_OK;
+
+    if (
+        (pOutputControl == NULL) ||
+        (BOOL_IS_FALSE(pOutputControl->bInitialized))
+    ) {
+        /* output control is not initialized, exit immediately */
+        return;
+    }
+
+    if (BOOL_IS_TRUE(pOutputControl->bSwitchPending)) {
+        /* UDCE enabled means mute off, UDCE disabled means mute on */
+        iRet = send_mute(
+            midi,
+            pOutputControl->chRMEDeviceID,
+            pOutputControl->chRMEOutput,
+            BOOL_IS_TRUE(pOutputControl->bSwitch) ? RME_VALUE_MUTE_OFF : RME_VALUE_MUTE_ON
+        );
+        if (ERR_CODE_IS_OK(iRet)) {
+            pOutputControl->bSwitchPending = BOOL_FALSE;
+        }
+    }
+
+    if (
+        BOOL_IS_TRUE(pOutputControl->bVolumePending) &&
+        BOOL_IS_TRUE(pOutputControl->bSwitch)
+    ) {
+        iRet = send_volume(
+            midi,
+            pOutputControl->chRMEDeviceID,
+            pOutputControl->chRMEOutput,
+            pOutputControl->iVolume,
+            pOutputControl->dVolumeMinDB,
+            pOutputControl->dVolumeMaxDB
+        );
+        if (ERR_CODE_IS_OK(iRet)) {
+            pOutputControl->bVolumePending = BOOL_FALSE;
+            /* the device is now on a volume of the control */
+            pOutputControl->bDeviceVolumeOutOfRange = BOOL_FALSE;
+        }
+    }
+}
+
+/* Apply to the MIDI device a change of the state (volume, mute)
+ * made on the ALSA side: the mute state is always sent;
+ * the volume is sent if the output is not muted, otherwise,
+ * if it changed, it is sent when the output is unmuted.
+ *
+ * NOTE: this function must be called before save_volume_switch_values(),
+ *       since it compares the volume with its last value. */
+static void apply_state(
+    snd_rawmidi_t *midi,
+    OutputControl *pOutputControl
+) {
+    if (
+        (pOutputControl == NULL) ||
+        (BOOL_IS_FALSE(pOutputControl->bInitialized))
+    ) {
+        /* output control is not initialized, exit immediately */
+        return;
+    }
+
+    pOutputControl->bSwitchPending = BOOL_TRUE;
+    if (
+        BOOL_IS_TRUE(pOutputControl->bSwitch) ||
+        (pOutputControl->iVolume != pOutputControl->iVolumeLast)
+    ) {
+        pOutputControl->bVolumePending = BOOL_TRUE;
+    }
+    apply_pending_state(midi, pOutputControl);
+}
+
+/* Reflect in the given output control, and in its control elements,
+ * the volume and/or the mute state that the device reported
+ * since the last call, as held by pDeviceOutputState.
+ *
+ * The volume is compared at the 0.1 dB resolution of the device:
+ * if the device is where the volume value of the control would put it,
+ * nothing changes, so that a repeated report does not move the control
+ * even when several volume values correspond to the same dB value.
+ * Otherwise, the control takes the volume value nearest to
+ * the reported dB value (VOL_MIN or VOL_MAX if it is out of range).
+ *
+ * The values of the output control are changed only after
+ * the control elements have been written, and together with
+ * their last values, so that the ALSA event caused by the write
+ * is not taken for a change to be sent to the device.
+ *
+ * What was read is not sent back to the device (unless the volume
+ * must be resent, see is_volume_resend_needed()), but a value
+ * of the control that was still to be sent is sent now, if it can be:
+ * for instance, the volume changed in ALSA while the output was muted,
+ * when the device reports that the output was unmuted. */
+static void sync_output_control_from_device(
+    snd_ctl_t *ctl,
+    snd_rawmidi_t *midi,
+    OutputControl *pOutputControl,
+    DeviceOutputState *pDeviceOutputState
+) {
+    double dValueDB = 0;
+    int iVolume = 0;
+    int bSwitch = BOOL_FALSE;
+
+    if (
+        (pOutputControl == NULL) ||
+        (BOOL_IS_FALSE(pOutputControl->bInitialized)) ||
+        (pDeviceOutputState == NULL)
+    ) {
+        /* output control is not initialized, exit immediately */
+        return;
+    }
+    if (
+        BOOL_IS_FALSE(pDeviceOutputState->bVolumeChanged) &&
+        BOOL_IS_FALSE(pDeviceOutputState->bSwitchChanged)
+    ) {
+        /* nothing was reported for this output, exit immediately */
+        return;
+    }
+
+    if (BOOL_IS_TRUE(pDeviceOutputState->bVolumeChanged)) {
+        pDeviceOutputState->bVolumeChanged = BOOL_FALSE;
+        dValueDB = pDeviceOutputState->dVolumeDB;
+
+        if (BOOL_IS_TRUE(is_volume_control_value_at_db(
+            pOutputControl->iVolume,
+            dValueDB,
+            pOutputControl->dVolumeMinDB,
+            pOutputControl->dVolumeMaxDB
+        ))) {
+            /* the device is where the control would put it:
+             * nothing to change, nothing to send */
+            pOutputControl->bVolumePending = BOOL_FALSE;
+        } else {
+            iVolume = convert_db_to_volume_control_value(
+                dValueDB,
+                pOutputControl->dVolumeMinDB,
+                pOutputControl->dVolumeMaxDB
+            );
+            if (iVolume == pOutputControl->iVolume) {
+                /* the control already shows the nearest volume value */
+                pOutputControl->bVolumePending = is_volume_resend_needed(
+                    iVolume,
+                    dValueDB,
+                    pOutputControl->dVolumeMinDB,
+                    pOutputControl->dVolumeMaxDB
+                );
+            } else if (ERR_CODE_IS_OK(write_alsa_udce_integer_value(
+                ctl,
+                pOutputControl->pVolumeID,
+                iVolume
+            ))) {
+                pOutputControl->iVolume = iVolume;
+                pOutputControl->iVolumeLast = iVolume;
+                pOutputControl->bVolumePending = is_volume_resend_needed(
+                    iVolume,
+                    dValueDB,
+                    pOutputControl->dVolumeMinDB,
+                    pOutputControl->dVolumeMaxDB
+                );
+                log_state_from_device(
+                    pOutputControl,
+                    BOOL_TRUE,
+                    dValueDB,
+                    BOOL_FALSE
+                );
+            } else {
+                log_error(
+                    "Unable to set '%s' to the volume read from the device",
+                    pOutputControl->szUDCEVolumeName
+                );
+            }
+        }
+        track_device_volume_range(pOutputControl, dValueDB);
+    }
+
+    if (BOOL_IS_TRUE(pDeviceOutputState->bSwitchChanged)) {
+        pDeviceOutputState->bSwitchChanged = BOOL_FALSE;
+        bSwitch = pDeviceOutputState->bSwitch;
+
+        if (bSwitch == pOutputControl->bSwitch) {
+            /* the device is in the mute state of the control:
+             * nothing to change, nothing to send */
+            pOutputControl->bSwitchPending = BOOL_FALSE;
+        } else if (ERR_CODE_IS_OK(write_alsa_udce_boolean_value(
+            ctl,
+            pOutputControl->pSwitchID,
+            bSwitch
+        ))) {
+            pOutputControl->bSwitch = bSwitch;
+            pOutputControl->bSwitchLast = bSwitch;
+            pOutputControl->bSwitchPending = BOOL_FALSE;
+            log_state_from_device(
+                pOutputControl,
+                BOOL_FALSE,
+                0.0,
+                BOOL_TRUE
+            );
+        } else {
+            log_error(
+                "Unable to set '%s' to the mute state read from the device",
+                pOutputControl->szUDCESwitchName
+            );
+        }
+    }
+
+    /* Send what is still to be sent, if anything */
+    apply_pending_state(midi, pOutputControl);
+}
+
+
 /* *************************************************************************
  * Monitor Loop
  * ************************************************************************* */
@@ -1630,77 +2839,207 @@ static int validate_switch_value(int bSwitch) {
     return BOOL_TRUE;
 }
 
-/* Apply the current state (volume, mute) to the MIDI device */
-static void apply_state(
+/* Process one event read from the ALSA card:
+ * if it is a change of value of one of the control elements
+ * of the output controls, apply the new state to the MIDI device.
+ *
+ * Return ERR_OK if the event was processed or ignored,
+ * or an error otherwise. */
+static int process_control_event(
+    snd_ctl_t *ctl,
     snd_rawmidi_t *midi,
-    OutputControl *pOutputControl
+    snd_ctl_event_t *event,
+    OutputControl *pOutputControls[],
+    size_t cOutputControls
 ) {
-    if (
-        (pOutputControl == NULL) ||
-        (BOOL_IS_FALSE(pOutputControl->bInitialized))
-    ) {
-        /* output control is not initialized, exit immediately */
-        return;
+    int iRet = ERR_OK;
+    int iVolumeNewValue = 0;
+    int bSwitchNewValue = 0;
+    unsigned int uEventMask = 0;
+    OutputControl *pEventFrom = NULL;
+
+    /* Check if the event is from a control element */
+    if (snd_ctl_event_get_type(event) != SND_CTL_EVENT_ELEM) {
+        return ERR_OK;
     }
 
-    /* NOTE: here we ignore errors from the send_() functions */
-    if (BOOL_IS_TRUE(pOutputControl->bSwitch)) {
-        /* UDCE is enabled (mute off): send mute off and volume value */
-        send_mute(
-            midi,
-            pOutputControl->chRMEDeviceID,
-            pOutputControl->chRMEOutput,
-            RME_VALUE_MUTE_OFF
-        );
-        send_volume(
-            midi,
-            pOutputControl->chRMEDeviceID,
-            pOutputControl->chRMEOutput,
-            pOutputControl->iVolume,
-            pOutputControl->dVolumeMinDB,
-            pOutputControl->dVolumeMaxDB
-        );
-    } else {
-        /* UDCE is disabled (mute on): send mute on */
-        send_mute(
-            midi,
-            pOutputControl->chRMEDeviceID,
-            pOutputControl->chRMEOutput,
-            RME_VALUE_MUTE_ON
-        );
+    /* Check if the event belongs to one of the output controls */
+    for (size_t i = 0; i < cOutputControls; i++) {
+        if (BOOL_IS_TRUE(
+            is_event_from_output_control(event, pOutputControls[i])
+        )) {
+            pEventFrom = pOutputControls[i];
+            break;
+        }
     }
+    if (pEventFrom == NULL) {
+        return ERR_OK;
+    }
+
+    /* Check the nature of the event.
+     *
+     * NOTE: SND_CTL_EVENT_MASK_REMOVE is all bits set, so it must be
+     *       compared for equality, before testing individual bits. */
+    uEventMask = snd_ctl_event_elem_get_mask(event);
+    if (uEventMask == SND_CTL_EVENT_MASK_REMOVE) {
+        /* One of the control elements was removed,
+         * for instance by another instance or by --uninstall:
+         * error out so that the service terminates
+         * the current execution. */
+        log_error(
+            "The control element '%s' was removed",
+            snd_ctl_event_elem_get_name(event)
+        );
+        return ERR_ERROR_CONTROL_REMOVED;
+    }
+    if (!(uEventMask & SND_CTL_EVENT_MASK_VALUE)) {
+        /* not a value change (e.g., info or TLV change): skip it */
+        log_verbose(
+            "Ignoring event with mask '0x%X' on control element '%s'",
+            uEventMask,
+            snd_ctl_event_elem_get_name(event)
+        );
+        return ERR_OK;
+    }
+
+    /* Read the new values for volume and switch */
+    iRet = read_alsa_udce_integer_value(
+        ctl,
+        pEventFrom->pVolumeID,
+        &iVolumeNewValue
+    );
+    if (ERR_CODE_IS_ERROR(iRet)) {
+        log_error("Unable to read the value of the volume");
+        return iRet;
+    }
+    iRet = read_alsa_udce_boolean_value(
+        ctl,
+        pEventFrom->pSwitchID,
+        &bSwitchNewValue
+    );
+    if (ERR_CODE_IS_ERROR(iRet)) {
+        log_error("Unable to read the value of the mute switch");
+        return iRet;
+    }
+
+    /* Validate the new values and apply them */
+    if (BOOL_IS_TRUE(validate_volume_value(iVolumeNewValue))) {
+        pEventFrom->iVolume = iVolumeNewValue;
+    }
+    if (BOOL_IS_TRUE(validate_switch_value(bSwitchNewValue))) {
+        pEventFrom->bSwitch = bSwitchNewValue;
+    }
+    if (BOOL_IS_TRUE(control_has_new_state(pEventFrom))) {
+        apply_state(midi, pEventFrom);
+        save_volume_switch_values(pEventFrom);
+    }
+
+    return ERR_OK;
 }
 
-/* Monitor loop (main service loop) */
-static int monitor_loop(
+/* Read and process all the pending events of the ALSA card.
+ *
+ * Return ERR_OK if all the pending events were processed,
+ * or an error otherwise. */
+static int process_control_events(
     snd_ctl_t *ctl,
     snd_rawmidi_t *midi,
     OutputControl *pOutputControls[],
     size_t cOutputControls
 ) {
-    int iPollDescriptorsCount = 0;
-    int iPollDescriptorsReadCount = 0;
     int iRet = ERR_OK;
-    int iPollErrno = 0;
-    int iVolumeNewValue = 0;
-    int bSwitchNewValue = 0;
-    unsigned short usRevents = 0;
-    unsigned int uEventMask = 0;
-    OutputControl *pEventFrom = NULL;
     snd_ctl_event_t *event = NULL;
-    sigset_t stSignalsToBlock;
-    sigset_t stOriginalMask;
-
-    /* Signals that stop the service, see the signal handler */
-    sigemptyset(&stSignalsToBlock);
-    sigaddset(&stSignalsToBlock, SIGINT);
-    sigaddset(&stSignalsToBlock, SIGTERM);
 
     /* Allocate stack memory for the event */
     snd_ctl_event_alloca(&event);
 
-    /* Read events in non-blocking mode, so that ppoll() is the only place
-     * where the monitor loop waits */
+    while (BOOL_IS_TRUE(gbServiceIsRunning)) {
+        iRet = snd_ctl_read(ctl, event);
+        if ((iRet == 0) || (iRet == -EAGAIN) || (iRet == -EINTR)) {
+            /* no more pending events, or interrupted by a signal */
+            break;
+        }
+        if (iRet == -ENODEV) {
+            /* same as the POLLERR | POLLHUP | POLLNVAL case
+             * in the monitor loop */
+            log_error("The ALSA card was disconnected");
+            return ERR_ERROR_CARD_DISCONNECTED;
+        }
+        if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+            log_error("Cannot read control event: %s", snd_strerror(iRet));
+            return ERR_ERROR_GENERIC;
+        }
+
+        iRet = process_control_event(
+            ctl,
+            midi,
+            event,
+            pOutputControls,
+            cOutputControls
+        );
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            return iRet;
+        }
+    }
+
+    return ERR_OK;
+}
+
+/* Read the messages sent by the device, and reflect the volume
+ * and mute state that they carry in the output controls.
+ *
+ * Return ERR_OK if the messages were processed,
+ * or an error otherwise. */
+static int process_device_messages(
+    snd_ctl_t *ctl,
+    snd_rawmidi_t *midi,
+    DeviceStateReader *pReader,
+    OutputControl *pOutputControls[],
+    size_t cOutputControls
+) {
+    int iRet = ERR_OK;
+
+    iRet = read_device_state(pReader);
+    if (ERR_CODE_IS_ERROR(iRet)) {
+        return iRet;
+    }
+
+    for (size_t i = 0; i < cOutputControls; i++) {
+        if (BOOL_IS_FALSE(pOutputControls[i]->bInitialized)) {
+            continue;
+        }
+        sync_output_control_from_device(
+            ctl,
+            midi,
+            pOutputControls[i],
+            get_device_output_state(pReader, pOutputControls[i]->chRMEOutput)
+        );
+    }
+
+    return ERR_OK;
+}
+
+/* Monitor loop (main service loop).
+ *
+ * If pReader is not NULL, the mute and volume changes made on the device
+ * are reflected in the output controls; if it is NULL, only the changes
+ * of the output controls are sent to the device. */
+static int monitor_loop(
+    snd_ctl_t *ctl,
+    snd_rawmidi_t *midi,
+    DeviceStateReader *pReader,
+    OutputControl *pOutputControls[],
+    size_t cOutputControls
+) {
+    int iPollDescriptorsCount = 0;
+    int iPollDescriptorsReadCount = 0;
+    int iReaderPollDescriptorsCount = 0;
+    int iRet = ERR_OK;
+    unsigned short usRevents = 0;
+    unsigned short usReaderRevents = 0;
+
+    /* Read events in non-blocking mode, so that wait_for_events()
+     * is the only place where the monitor loop waits */
     iRet = snd_ctl_nonblock(ctl, 1);
     if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
         log_error("Cannot set non-blocking mode: %s", snd_strerror(iRet));
@@ -1714,13 +3053,24 @@ static int monitor_loop(
         return ERR_ERROR_GENERIC;
     }
 
-    /* Get poll descriptors */
+    /* Get poll descriptors: those of the ALSA card, followed by
+     * those of the MIDI input, if the device must be monitored */
     iPollDescriptorsCount = snd_ctl_poll_descriptors_count(ctl);
     if (iPollDescriptorsCount < 1) {
         log_error("Invalid poll descriptor count: %d", iPollDescriptorsCount);
         return ERR_ERROR_GENERIC;
     }
-    struct pollfd pPollDescriptors[iPollDescriptorsCount];
+    if (pReader != NULL) {
+        iReaderPollDescriptorsCount = snd_rawmidi_poll_descriptors_count(pReader->midi);
+        if (iReaderPollDescriptorsCount < 1) {
+            log_error(
+                "Invalid MIDI poll descriptor count: %d",
+                iReaderPollDescriptorsCount
+            );
+            return ERR_ERROR_GENERIC;
+        }
+    }
+    struct pollfd pPollDescriptors[iPollDescriptorsCount + iReaderPollDescriptorsCount];
     memset(pPollDescriptors, 0, sizeof(pPollDescriptors));
     iPollDescriptorsReadCount = snd_ctl_poll_descriptors(ctl, pPollDescriptors, iPollDescriptorsCount);
     if (iPollDescriptorsReadCount != iPollDescriptorsCount) {
@@ -1731,11 +3081,25 @@ static int monitor_loop(
         );
         return ERR_ERROR_GENERIC;
     }
+    if (pReader != NULL) {
+        iPollDescriptorsReadCount = snd_rawmidi_poll_descriptors(
+            pReader->midi,
+            pPollDescriptors + iPollDescriptorsCount,
+            (unsigned int)iReaderPollDescriptorsCount
+        );
+        if (iPollDescriptorsReadCount != iReaderPollDescriptorsCount) {
+            log_error(
+                "Not all MIDI poll descriptors were read. Expected '%d' but got '%d'.",
+                iReaderPollDescriptorsCount,
+                iPollDescriptorsReadCount
+            );
+            return ERR_ERROR_GENERIC;
+        }
+    }
 
-    /* Send initial state */
+    /* Send initial state: what is not on the device yet */
     for (size_t i = 0; i < cOutputControls; i++) {
-        /* TODO implement a real MIDI SysEx read of mute and volume state */
-        apply_state(midi, pOutputControls[i]);
+        apply_pending_state(midi, pOutputControls[i]);
     }
     for (size_t i = 0; i < cOutputControls; i++) {
         if (BOOL_IS_TRUE(pOutputControls[i]->bInitialized)) {
@@ -1747,44 +3111,25 @@ static int monitor_loop(
             );
         }
     }
+    if (pReader != NULL) {
+        log_info("Monitoring the device for mute and volume changes");
+    }
 
-    /* gbServiceIsRunning can be set to false by the signal handler,
-     * interrupting the monitor loop */
     for (;;) {
 
-        /* Block the termination signals while testing the flag:
-         * a signal arriving from here on stays pending until ppoll(),
-         * which unblocks it atomically as it starts waiting,
-         * so it cannot be missed. */
-        sigprocmask(SIG_BLOCK, &stSignalsToBlock, &stOriginalMask);
-        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
-            sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
-            break;
-        }
-
-        /* Wait for the next event or signal,
-         * then restore the signal mask, so that the rest of the loop
-         * runs with the termination signals unblocked.
-         * errno is saved first, since sigprocmask() might change it. */
-        iRet = ppoll(
+        /* Wait for the next event, device message, or signal */
+        iRet = wait_for_events(
             pPollDescriptors,
-            (nfds_t)iPollDescriptorsCount,
-            NULL,
-            &stOriginalMask
+            (nfds_t)(iPollDescriptorsCount + iReaderPollDescriptorsCount),
+            -1
         );
-        iPollErrno = errno;
-        sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
-
-        if (ERR_SYSCALL_CODE_IS_ERROR(iRet)) {
-            /* ppoll returned an error: inspect its errno */
-            if (iPollErrno == EINTR) {
-                /* system call ppoll interrupted by a signal:
-                 * test the flag again  */
-                continue;
-            }
-            /* in all other cases (EFAULT, EINVAL, ENOMEM), error out */
-            log_error("Event poll error: %s", strerror(iPollErrno));
-            return ERR_ERROR_EVENT_POLL;
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            return iRet;
+        }
+        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
+            /* the signal handler set gbServiceIsRunning to false:
+             * leave the monitor loop */
+            break;
         }
 
         /* Check poll result */
@@ -1808,115 +3153,59 @@ static int monitor_loop(
             log_error("The ALSA card was disconnected");
             return ERR_ERROR_CARD_DISCONNECTED;
         }
-        if (!(usRevents & POLLIN)) {
-            /* no data to be read:
-             * evaluates the loop condition again  */
-            continue;
-        }
-        /* POLLIN is set: there is at least one event to be read,
-         * all the pending events are drained below */
 
-        /* Read all the pending events */
-        while (BOOL_IS_TRUE(gbServiceIsRunning)) {
-            iRet = snd_ctl_read(ctl, event);
-            if ((iRet == 0) || (iRet == -EAGAIN) || (iRet == -EINTR)) {
-                /* no more pending events, or interrupted by a signal:
-                 * go back to the outer loop */
-                break;
+        /* Process the messages sent by the device, if it is monitored.
+         *
+         * NOTE: they are processed before the ALSA events, which read
+         *       the current values of the control elements: if both
+         *       sides changed, the value of the device is the one
+         *       that both ends agree on. */
+        if (pReader != NULL) {
+            iRet = snd_rawmidi_poll_descriptors_revents(
+                pReader->midi,
+                pPollDescriptors + iPollDescriptorsCount,
+                (unsigned int)iReaderPollDescriptorsCount,
+                &usReaderRevents
+            );
+            if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+                /* usReaderRevents was not set: error out */
+                log_error("Cannot get the MIDI poll events: %s", snd_strerror(iRet));
+                return ERR_ERROR_EVENT_POLL;
             }
-            if (iRet == -ENODEV) {
-                /* same as the POLLERR | POLLHUP | POLLNVAL case above */
+            if (usReaderRevents & (POLLERR | POLLHUP | POLLNVAL)) {
+                /* same as above */
                 log_error("The ALSA card was disconnected");
                 return ERR_ERROR_CARD_DISCONNECTED;
             }
-            if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-                log_error("Cannot read control event: %s", snd_strerror(iRet));
-                return ERR_ERROR_GENERIC;
-            }
-
-            pEventFrom = NULL;
-
-            /* Check if the event is from a control element */
-            if (snd_ctl_event_get_type(event) != SND_CTL_EVENT_ELEM) {
-                /* evaluate next event */
-                continue;
-            }
-
-            /* Check if the event belongs to one of the output controls */
-            for (size_t i = 0; i < cOutputControls; i++) {
-                if (BOOL_IS_TRUE(
-                    is_event_from_output_control(event, pOutputControls[i])
-                )) {
-                    pEventFrom = pOutputControls[i];
-                    break;
+            if (usReaderRevents & POLLIN) {
+                iRet = process_device_messages(
+                    ctl,
+                    midi,
+                    pReader,
+                    pOutputControls,
+                    cOutputControls
+                );
+                if (ERR_CODE_IS_ERROR(iRet)) {
+                    return iRet;
                 }
             }
-            if (pEventFrom == NULL) {
-                /* evaluate next event */
-                continue;
-            }
+        }
 
-            /* Check the nature of the event.
-             *
-             * NOTE: SND_CTL_EVENT_MASK_REMOVE is all bits set, so it must be
-             *       compared for equality, before testing individual bits. */
-            uEventMask = snd_ctl_event_elem_get_mask(event);
-            if (uEventMask == SND_CTL_EVENT_MASK_REMOVE) {
-                /* One of the control elements was removed,
-                 * for instance by another instance or by --uninstall:
-                 * error out so that the service terminates
-                 * the current execution. */
-                log_error(
-                    "The control element '%s' was removed",
-                    snd_ctl_event_elem_get_name(event)
-                );
-                return ERR_ERROR_CONTROL_REMOVED;
-            }
-            if (!(uEventMask & SND_CTL_EVENT_MASK_VALUE)) {
-                /* not a value change (e.g., info or TLV change): skip it */
-                log_verbose(
-                    "Ignoring event with mask '0x%X' on control element '%s'",
-                    uEventMask,
-                    snd_ctl_event_elem_get_name(event)
-                );
-                continue;
-            }
-
-            /* Read the new values for volume and switch */
-            iRet = read_alsa_udce_integer_value(
+        /* POLLIN is set: there is at least one event to be read,
+         * all the pending events are drained */
+        if (usRevents & POLLIN) {
+            iRet = process_control_events(
                 ctl,
-                pEventFrom->pVolumeID,
-                &iVolumeNewValue
+                midi,
+                pOutputControls,
+                cOutputControls
             );
             if (ERR_CODE_IS_ERROR(iRet)) {
-                log_error("Unable to read the value of the volume");
                 return iRet;
             }
-            iRet = read_alsa_udce_boolean_value(
-                ctl,
-                pEventFrom->pSwitchID,
-                &bSwitchNewValue
-            );
-            if (ERR_CODE_IS_ERROR(iRet)) {
-                log_error("Unable to read the value of the mute switch");
-                return iRet;
-            }
+        }
 
-            /* Validate the new values and apply them */
-            if (BOOL_IS_TRUE(validate_volume_value(iVolumeNewValue))) {
-                pEventFrom->iVolume = iVolumeNewValue;
-            }
-            if (BOOL_IS_TRUE(validate_switch_value(bSwitchNewValue))) {
-                pEventFrom->bSwitch = bSwitchNewValue;
-            }
-            if (BOOL_IS_TRUE(control_has_new_state(pEventFrom))) {
-                apply_state(midi, pEventFrom);
-                save_volume_switch_values(pEventFrom);
-            }
-
-        } /* end of inner while reading all the pending events */
-
-    } /* end of outer for (;;), left when gbServiceIsRunning is false */
+    } /* end of for (;;), left when gbServiceIsRunning is false */
 
     return ERR_OK;
 }
@@ -1987,28 +3276,35 @@ static int validate_midi_device(void) {
     return BOOL_FALSE;
 }
 
-/* Return true if the value of --add-db-metadata in the configuration
- * is a valid boolean value, and false otherwise. */
-static int validate_add_db_metadata(void) {
-    if (BOOL_IS_VALID(gpConfiguration.bAddDBMetadata)) {
-        return BOOL_TRUE;
+/* Return true if the values in the configuration of the options
+ * taking a boolean value (0 or 1) are valid, and false otherwise. */
+static int validate_boolean_options(void) {
+    StringIntegerPair pstPairs[] = {
+        {"--add-db-metadata", gpConfiguration.bAddDBMetadata},
+        {"--get-initial-volume-from-device", gpConfiguration.bGetInitialVolumeFromDevice},
+        {"--resend-read-state", gpConfiguration.bResendReadState},
+        {"--sync-state", gpConfiguration.bSyncState},
+    };
+    size_t cCount = sizeof(pstPairs) / sizeof(pstPairs[0]);
+
+    for (size_t i = 0; i < cCount; i++) {
+        if (BOOL_IS_FALSE(BOOL_IS_VALID(pstPairs[i].iValue))) {
+            log_error(
+                "Invalid value for option '%s': '%d'",
+                pstPairs[i].szOptionName,
+                pstPairs[i].iValue
+            );
+            return BOOL_FALSE;
+        }
     }
-    log_error(
-        "Invalid value for option '--add-db-metadata': '%d'",
-        gpConfiguration.bAddDBMetadata
-    );
-    return BOOL_FALSE;
+    return BOOL_TRUE;
 }
 
 /* Return true if the line12/phones34 initial raw volume values
  * in the configuration are supported (or they were not set),
  * and false otherwise. */
 static int validate_initial_raw_volume_value(int iVolume, const char *szOption) {
-    if (
-        /* to be uncommented when read state from device is implemented */
-        /* (iVolume == INITIAL_VOLUME_VALUE_NOT_SET) || */
-        ((iVolume >= VOL_MIN) && (iVolume <= VOL_MAX))
-    ) {
+    if ((iVolume >= VOL_MIN) && (iVolume <= VOL_MAX)) {
         return BOOL_TRUE;
     }
     log_error(
@@ -2042,11 +3338,7 @@ static int validate_initial_raw_volume_values(void) {
  * in the configuration are supported (or they were not set),
  * and false otherwise. */
 static int validate_initial_switch_value(int iValue, const char *szOption) {
-    if (
-        /* to be uncommented when read state from device is implemented */
-        /* (iValue == INITIAL_SWITCH_VALUE_NOT_SET) || */
-        (BOOL_IS_VALID(iValue))
-    ) {
+    if (BOOL_IS_VALID(iValue)) {
         return BOOL_TRUE;
     }
     log_error(
@@ -2160,6 +3452,8 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  -d, --device-name STRING        RME device name (case sensitive, default: '%s'); option --list-device-names prints the supported ones\n", DEFAULT_DEVICE_NAME);
     fprintf(pStream, "  -D, --device-id INTEGER         RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones\n");
     fprintf(pStream, "      --exit-codes                Print the exit codes\n");
+    fprintf(pStream, "  -g, --get-initial-volume-from-device INTEGER\n");
+    fprintf(pStream, "                                  Read the initial state and volume of each output from the device, instead of using --line12-switch, --line12-volume, --phones34-switch, and --phones34-volume (%d=do not read, %d=read, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_GET_INITIAL_VOLUME_FROM_DEVICE);
     fprintf(pStream, "  -h, --help                      Print this help\n");
     fprintf(pStream, "      --license                   Print the license\n");
     fprintf(pStream, "  -k, --line12-switch INTEGER     Initial state for line output 1/2 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_LINE12_STARTUP_SWITCH_VALUE);
@@ -2179,6 +3473,8 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  -O, --phones34-volume INTEGER   Initial raw volume for phones output 3/4 (in [0, 100], default: %d)\n", DEFAULT_PHONES34_STARTUP_VOLUME_VALUE);
     fprintf(pStream, "  -p, --phones34-min-db DB        Minimum dB value for phones output 3/4, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MIN_DB);
     fprintf(pStream, "  -P, --phones34-max-db DB        Maximum dB value for phones output 3/4, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MAX_DB);
+    fprintf(pStream, "  -r, --resend-read-state INTEGER Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (%d=do not resend, %d=resend, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_RESEND_READ_STATE);
+    fprintf(pStream, "  -s, --sync-state INTEGER        Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNC_STATE);
     fprintf(pStream, "      --uninstall                 Uninstall ALSA user-defined control elements and exit\n");
     fprintf(pStream, "  -v, --verbose                   Enable verbose output\n");
     fprintf(pStream, "  -V, --version                   Print the name and version of this program and exit\n");
@@ -2189,6 +3485,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  %s --uninstall\n", sProgramName);
     fprintf(pStream, "  %s --verbose --device-name \"%s\"\n", sProgramName, DEVICE_NAME_RME_ADI2_DAC);
     fprintf(pStream, "  %s --card-number 1 --device-id 0x%02X --line12-min-db -25.0 --line12-max-db 0.0 --line12-volume 70 --line12-switch 1 --no-phones34\n", sProgramName, RME_DEVICE_FAMILY_ADI24_PRO);
+    fprintf(pStream, "  %s --get-initial-volume-from-device 1 --sync-state 1\n", sProgramName);
 }
 
 static void print_exit_codes(void) {
@@ -2323,6 +3620,7 @@ static int parse_args(int argc, char *argv[]) {
         {"device-id",            required_argument, 0, 'D'},
         {"device-name",          required_argument, 0, 'd'},
         {"exit-codes",           no_argument,       0, 'E'},    /* the short form is not public */
+        {"get-initial-volume-from-device", required_argument, 0, 'g'},
         {"help",                 no_argument,       0, 'h'},
         {"license",              no_argument,       0, 'R'},
         {"line12-max-db",        required_argument, 0, 'L'},
@@ -2342,6 +3640,8 @@ static int parse_args(int argc, char *argv[]) {
         {"phones34-min-db",      required_argument, 0, 'p'},
         {"phones34-switch",      required_argument, 0, 'o'},
         {"phones34-volume",      required_argument, 0, 'O'},
+        {"resend-read-state",    required_argument, 0, 'r'},
+        {"sync-state",           required_argument, 0, 's'},
         {"uninstall",            no_argument,       0, 'u'},    /* the short form is not public */
         {"verbose",              no_argument,       0, 'v'},
         {"version",              no_argument,       0, 'V'},
@@ -2354,7 +3654,7 @@ static int parse_args(int argc, char *argv[]) {
         (opt = getopt_long(
             argc,
             argv,
-            "a:C:d:D:Ehk:K:l:L:M:No:O:p:P:QRSTuUvVXYZ",
+            "a:C:d:D:Eg:hk:K:l:L:M:No:O:p:P:Qr:Rs:STuUvVXYZ",
             long_opts,
             NULL
         )) != -1
@@ -2391,6 +3691,13 @@ static int parse_args(int argc, char *argv[]) {
                 break;
             case 'E':
                 gpConfiguration.bPrintExitCodes = BOOL_TRUE;
+                break;
+            case 'g':
+                if (BOOL_IS_FALSE(parse_integer_option(
+                    "--get-initial-volume-from-device", optarg, 10, BOOL_FALSE, &(gpConfiguration.bGetInitialVolumeFromDevice)
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
                 break;
             case 'h':
                 gpConfiguration.bPrintUsage = BOOL_TRUE;
@@ -2464,8 +3771,22 @@ static int parse_args(int argc, char *argv[]) {
             case 'Q':
                 gpConfiguration.bListMIDIDevices = BOOL_TRUE;
                 break;
+            case 'r':
+                if (BOOL_IS_FALSE(parse_integer_option(
+                    "--resend-read-state", optarg, 10, BOOL_FALSE, &(gpConfiguration.bResendReadState)
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
+                break;
             case 'R':
                 gpConfiguration.bPrintLicense = BOOL_TRUE;
+                break;
+            case 's':
+                if (BOOL_IS_FALSE(parse_integer_option(
+                    "--sync-state", optarg, 10, BOOL_FALSE, &(gpConfiguration.bSyncState)
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
                 break;
             case 'S':
                 gpConfiguration.stLine12.bControl = BOOL_FALSE;
@@ -2510,7 +3831,7 @@ static int parse_args(int argc, char *argv[]) {
         (BOOL_IS_FALSE(validate_device_name())) ||
         (BOOL_IS_FALSE(validate_device_id(bDeviceIDWasSet))) ||
         (BOOL_IS_FALSE(validate_midi_device())) ||
-        (BOOL_IS_FALSE(validate_add_db_metadata())) ||
+        (BOOL_IS_FALSE(validate_boolean_options())) ||
         (BOOL_IS_FALSE(validate_min_max_db_values())) ||
         (BOOL_IS_FALSE(validate_initial_raw_volume_values())) ||
         (BOOL_IS_FALSE(validate_initial_switch_values()))
@@ -2526,6 +3847,21 @@ static int parse_args(int argc, char *argv[]) {
  * CLI Main
  * ************************************************************************* */
 
+/* Return the exit code of the service corresponding to the given
+ * error code, or iDefaultExitCode if the error code has no specific one. */
+static int get_exit_code_for_error(int iErrorCode, int iDefaultExitCode) {
+    switch (iErrorCode) {
+        case ERR_ERROR_EVENT_POLL:
+            return EXIT_ERROR_EVENT_POLL;
+        case ERR_ERROR_CARD_DISCONNECTED:
+            return EXIT_ERROR_CARD_DISCONNECTED;
+        case ERR_ERROR_CONTROL_REMOVED:
+            return EXIT_ERROR_CONTROL_REMOVED;
+        default:
+            return iDefaultExitCode;
+    }
+}
+
 int main(int argc, char *argv[]) {
     int iRet = ERR_OK;
     int iExitCode = EXIT_OK;
@@ -2534,6 +3870,7 @@ int main(int argc, char *argv[]) {
     __attribute__((format(printf, 1, 2))) void (*pfLogFunction)(const char *msg, ...) = NULL;
     OutputControl stLine12;
     OutputControl stPhones34;
+    DeviceStateReader stDeviceStateReader;
 
     /* Note that the OutputControl objects are allocated on the stack */
     OutputControl *pOutputControls[] = {
@@ -2548,6 +3885,10 @@ int main(int argc, char *argv[]) {
     for (size_t i = 0; i < cOutputControls; i++) {
         memset(pOutputControls[i], 0, sizeof(*(pOutputControls[i])));
     }
+
+    /* The device state reader is allocated on the stack too:
+     * its MIDI input is closed until it is opened below, if needed */
+    memset(&stDeviceStateReader, 0, sizeof(stDeviceStateReader));
 
     /* Parse command line arguments */
     iRet = parse_args(argc, argv);
@@ -2717,12 +4058,72 @@ int main(int argc, char *argv[]) {
         goto cleanup;
     }
 
+    /* Read the state of the device, if requested: open the MIDI device
+     * a second time, for reading only, and get the initial state from it.
+     *
+     * NOTE: this is done before creating the control elements,
+     *       so that they are created with their final values. */
+    if (
+        BOOL_IS_TRUE(gpConfiguration.bGetInitialVolumeFromDevice) ||
+        BOOL_IS_TRUE(gpConfiguration.bSyncState)
+    ) {
+        init_device_state_reader(
+            &stDeviceStateReader,
+            (unsigned char)gpConfiguration.iDeviceID
+        );
+        iRet = open_device_state_reader(
+            &stDeviceStateReader,
+            gpConfiguration.szMIDIDevice
+        );
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            iExitCode = EXIT_ERROR_CANNOT_OPEN_MIDI_DEVICE;
+            goto cleanup;
+        }
+
+        iRet = discard_stale_device_messages(&stDeviceStateReader);
+        if (
+            ERR_CODE_IS_OK(iRet) &&
+            BOOL_IS_TRUE(gbServiceIsRunning) &&
+            BOOL_IS_TRUE(gpConfiguration.bGetInitialVolumeFromDevice)
+        ) {
+            iRet = get_initial_state_from_device(
+                midi,
+                &stDeviceStateReader,
+                pOutputParameters,
+                cOutputControls
+            );
+        }
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            iExitCode = get_exit_code_for_error(iRet, EXIT_ERROR_GENERIC);
+            goto cleanup;
+        }
+        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
+            /* a termination signal arrived while reading the device:
+             * exit without sending anything to it */
+            log_info("Terminated while reading the state of the device");
+            iExitCode = EXIT_OK;
+            goto cleanup;
+        }
+
+        if (BOOL_IS_FALSE(gpConfiguration.bSyncState)) {
+            /* the MIDI input is no longer needed: close it;
+             * the state read from the device stays valid */
+            close_device_state_reader(&stDeviceStateReader);
+        }
+    }
+
     /* Initialize output controls */
     for (size_t i = 0; i < cOutputControls; i++) {
         iRet = init_output_control(
             ctl,
             gpConfiguration.iDeviceID,
             pOutputParameters[i],
+            BOOL_IS_TRUE(gpConfiguration.bGetInitialVolumeFromDevice)
+                ? get_device_output_state(
+                    &stDeviceStateReader,
+                    pOutputParameters[i]->chRMEOutput
+                )
+                : NULL,
             pOutputControls[i]
         );
         if (ERR_CODE_IS_ERROR(iRet)) {
@@ -2739,23 +4140,19 @@ int main(int argc, char *argv[]) {
         gpConfiguration.szMIDIDevice,
         gpConfiguration.iCardNumber
     );
-    iRet = monitor_loop(ctl, midi, pOutputControls, cOutputControls);
+    iRet = monitor_loop(
+        ctl,
+        midi,
+        BOOL_IS_TRUE(gpConfiguration.bSyncState) ? &stDeviceStateReader : NULL,
+        pOutputControls,
+        cOutputControls
+    );
     log_info("Control loop exited with return code '%d'", iRet);
     if (ERR_CODE_IS_ERROR(iRet)) {
-        switch (iRet) {
-            case ERR_ERROR_EVENT_POLL:
-                iExitCode = EXIT_ERROR_EVENT_POLL;
-                break;
-            case ERR_ERROR_CARD_DISCONNECTED:
-                iExitCode = EXIT_ERROR_CARD_DISCONNECTED;
-                break;
-            case ERR_ERROR_CONTROL_REMOVED:
-                iExitCode = EXIT_ERROR_CONTROL_REMOVED;
-                break;
-            default:
-                iExitCode = EXIT_ERROR_GENERIC_IN_MONITOR_LOOP;
-                break;
-        }
+        iExitCode = get_exit_code_for_error(
+            iRet,
+            EXIT_ERROR_GENERIC_IN_MONITOR_LOOP
+        );
         goto cleanup;
     }
 
@@ -2797,6 +4194,7 @@ cleanup:
     for (size_t i = 0; i < cOutputControls; i++) {
         free_output_control(pOutputControls[i]);
     }
+    close_device_state_reader(&stDeviceStateReader);
     if (midi) {
         snd_rawmidi_close(midi);
         log_verbose("Closed raw MIDI object");

@@ -47,14 +47,18 @@ instead of using software-based transformations
 which might impact the quality of the reproduced audio stream.
 
 > [!NOTE]
-> In the current version of the service
-> the synchronization of the state is one-way only:
+> By default, the synchronization of the state is one-way only:
 > from ALSA to the physical RME ADI-2 device.
 > If the user changes the mute or volume state on the RME ADI-2 device
 > (e.g., using the volume knob or the IR remote),
 > the ALSA controls will not be updated accordingly.
 >
-> This is a known limitation which will be addressed in a future release.
+> The opposite direction can be enabled with the options
+> `--get-initial-volume-from-device 1`
+> (start from the state and volume of the device) and
+> `--sync-state 1`
+> (reflect the changes made on the device in the ALSA controls),
+> described in the [USAGE](docs/USAGE.md) document.
 
 A detailed explanation of how the service executable works
 can be found in the last section of the

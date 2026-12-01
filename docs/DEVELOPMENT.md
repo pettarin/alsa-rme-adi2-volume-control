@@ -332,6 +332,25 @@ the execution terminates with an error.
 > to override this autodetection mechanism, please refer to the
 > [Usage](USAGE.md) document.
 
+If `--get-initial-volume-from-device 1` or `--sync-state 1` is specified,
+the MIDI device is opened a second time, for reading only.
+The MIDI input can only be used by one program at a time:
+if it is in use, the execution terminates with an error.
+Once it has received a valid message, the RME ADI-2 device
+keeps sending its status and the changes of its parameters,
+even when no program is reading them:
+whatever it queued before the MIDI input was opened is stale,
+and it is discarded.
+
+If `--get-initial-volume-from-device 1` is specified,
+the program requests all the settings of the device at this point,
+and it waits, for at most 2 seconds, until the device has reported
+the volume and the mute state of each controlled output.
+If the program receives a `SIGTERM` or `SIGINT` signal during this wait,
+it terminates without sending anything to the device.
+Unless `--sync-state 1` is specified too,
+the MIDI input is closed once the initial state has been read.
+
 If the ALSA card and MIDI device have been successfully opened,
 the program registers ALSA user-defined control elements,
 two for each of the controlled outputs:
@@ -382,6 +401,28 @@ A copy of the 2023-10-01 version of that document
 can be found in the
 [res/ directory](../res/).
 
+If `--sync-state 1` is specified, the monitor loop also watches
+the MIDI input, for the opposite direction.
+The RME ADI-2 device sends a MIDI SysEx message whenever
+one of its parameters is changed on the device itself
+(e.g., with the volume knob or the IR remote), while it does not
+send back the parameters set via MIDI.
+The bytes read from the MIDI input are assembled into MIDI SysEx messages,
+from which the volume and the mute state of the two outputs are extracted;
+any other message (e.g., the status message sent every second) is ignored.
+The values reported are then compared with those of the ALSA
+user-defined control elements, which are updated if they differ.
+The ALSA event caused by this update is recognized as such,
+and it is not sent back to the device.
+In each iteration of the loop the messages of the device
+are processed before the ALSA events.
+
+A volume read from the device is not sent back to it,
+unless `--resend-read-state 1` is specified and the volume
+does not correspond exactly to a value in `[0, 100]`
+of the ALSA volume control:
+in that case, the volume of that value is sent to the device.
+
 The monitor loop terminates whenever the RME ADI-2 device
 is disconnected or the program receives a `SIGTERM` interrupt
 (or it is killed).
@@ -404,17 +445,24 @@ The initial mute/unmute state and volume value can be set using options:
 - `--phones34-switch` (default: `1 == unmuted`),
 - `--phones34-volume` (default: `50` == 50%).
 
+If `--get-initial-volume-from-device 1` is specified,
+the initial mute/unmute state and volume value are those
+reported by the RME ADI-2 device, which are not sent to it,
+and the four options above are only used for the values
+that the device did not report.
+
 Please refer to the
 [Usage](USAGE.md)
 document for a more detailed discussion and examples of these options.
 
 > [!NOTE]
-> In the current version of the service
-> the synchronization of the state is one-way only:
+> By default, the synchronization of the state is one-way only:
 > from ALSA to the physical RME ADI-2 device.
 > If the user changes the mute or volume state on the RME ADI-2 device
 > (e.g., using the volume knob or the IR remote),
 > the ALSA controls will not be updated accordingly.
 >
-> This is a known limitation which will be addressed in a future release.
+> The opposite direction is enabled by the options
+> `--get-initial-volume-from-device 1` and `--sync-state 1`,
+> as described above.
 
