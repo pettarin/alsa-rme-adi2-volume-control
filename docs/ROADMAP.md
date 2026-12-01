@@ -15,6 +15,8 @@ Rough plan, broken down by milestone:
 
 ## v3.0.0
 
+- Improve CMake build machinery
+- Automate building on different machines, possibly on GitHub
 - Define the packaging for a release, change the install.sh script to use it
   instead of relying on a (remote, fetch-able) git clone of the repository
 
