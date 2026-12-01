@@ -11,14 +11,14 @@ Creates ALSA mute and volume controls for RME ADI-2 devices.
 
 Options:
   -a, --add-db-metadata 0|1               Add dB metadata to the volume controls, so that mixers can display dB values (0=do not add, 1=add, default: 0)
-  -b, --bound-device-volume 0|1           Bound the device volume to the min/max dB values (0=do not bound, 1=bound, default: 0)
+  -b, --bound-device-volume 0|1           Bound the device volume to the min/max dB values (0=do not bound, 1=bound, default: 1)
   -C, --card-number INTEGER               Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones
   -d, --device-name STRING                RME device name (case sensitive, default: 'autodetect'); option --list-device-names prints the supported ones
   -D, --device-id INTEGER                 RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones
-  -e, --enforce-alsa-volume 0|1           Enforce the exact ALSA volume on the device (0=do not enforce, 1=enforce; default: 0)
+  -e, --enforce-alsa-volume 0|1           Enforce the exact ALSA volume on the device (0=do not enforce, 1=enforce; default: 1)
       --exit-codes                        Print the exit codes
   -h, --help                              Print this help
-  -i, --initialize-state-from-device 0|1  Read the initial state and volume of each output from the device (0=do not read, 1=read, default: 0)
+  -i, --initialize-state-from-device 0|1  Read the initial state and volume of each output from the device (0=do not read, 1=read, default: 1)
       --license                           Print the license
   -k, --line12-switch 0|1                 Initial state for line output 1/2 (0=muted, 1=unmuted, default: 1)
   -K, --line12-volume INTEGER             Initial raw volume for line output 1/2 (in [0, 100], default: 50)
@@ -37,7 +37,7 @@ Options:
   -O, --phones34-volume INTEGER           Initial raw volume for phones output 3/4 (in [0, 100], default: 50)
   -p, --phones34-min-db DB                Minimum dB value for phones output 3/4, corresponding to 0% volume (in [-93.8, 6.0], default: -90.0 dB)
   -P, --phones34-max-db DB                Maximum dB value for phones output 3/4, corresponding to 100% volume (in [-93.8, 6.0], default: -40.0 dB)
-  -s, --synchronize-state 0|1             Reflect the state and volume changes made on the device (knob or IR remote) in the ALSA controls (0=do not sync, 1=sync, default: 0)
+  -s, --synchronize-state 0|1             Reflect the state and volume changes made on the device (knob or IR remote) in the ALSA controls (0=do not sync, 1=sync, default: 1)
       --uninstall                         Uninstall ALSA user-defined control elements and exit
   -v, --verbose                           Enable verbose output
   -V, --version                           Print the name and version of this program and exit
@@ -287,36 +287,34 @@ Examples:
 
 ```bash
 # mute Line Output 1/2 with initial raw volume 30%
-alsa-rme-adi2-volume-control --line12-switch 0 --line12-volume 30
+alsa-rme-adi2-volume-control --initialize-state-from-device 0 --line12-switch 0 --line12-volume 30
 
 # unmute Phones Output 3/4 with initial raw volume 70%
-alsa-rme-adi2-volume-control --phones34-switch 1 --phones34-volume 70
+alsa-rme-adi2-volume-control --initialize-state-from-device 0 --phones34-switch 1 --phones34-volume 70
 
 # both the above
-alsa-rme-adi2-volume-control --line12-switch 0 --line12-volume 30 --phones34-switch 1 --phones34-volume 70
+alsa-rme-adi2-volume-control --initialize-state-from-device 0 --line12-switch 0 --line12-volume 30 --phones34-switch 1 --phones34-volume 70
 ```
 
 The service will exit immediately with an error
 if the provided values are invalid
 (e.g., out of range or not `0` or `1`).
 
-> [!NOTE]
-> If the initial state and volume are read from the device
-> (`--initialize-state-from-device 1`, see the next section),
-> these four options are only used as fallbacks,
+> [!IMPORTANT]
+> By default, the initial state and volume are read from the device
+> (see the next section), and these four options are only used as fallbacks,
 > for the values that the device does not report.
+>
+> To send them to the device when the service starts,
+> specify `--initialize-state-from-device 0` too, as in the examples above.
 
 ### Read The Initial State And Volume From The Device
 
-By default, when the service starts it sends to the RME ADI-2 device
-the initial state and volume described in the previous section,
-overwriting whatever was set on the device.
-
-To start from the current state and volume of the device instead,
-specify the option `-i 1` / `--initialize-state-from-device 1`:
+By default, when the service starts it reads
+the current state and volume from the RME ADI-2 device:
 
 ```bash
-alsa-rme-adi2-volume-control --initialize-state-from-device 1
+alsa-rme-adi2-volume-control
 [INFO] Using device ID '0x73'
 [INFO] Using ALSA card '1'
 [INFO] Using MIDI device 'hw:1,0,0'
@@ -329,10 +327,18 @@ alsa-rme-adi2-volume-control --initialize-state-from-device 1
 ```
 
 The service asks the device for its settings and
-it creates the ALSA controls with the state and volume that the device reports,
-without changing anything on the device.
+it creates the ALSA controls with the state and volume that the device reports.
 The ALSA volume is the value in `[0, 100]` nearest to the volume of the device,
 according to the configured minimum and maximum dB levels.
+
+To send to the device the initial state and volume
+described in the previous section instead,
+overwriting whatever was set on the device,
+specify the option `-i 0` / `--initialize-state-from-device 0`:
+
+```bash
+alsa-rme-adi2-volume-control --initialize-state-from-device 0 --line12-volume 30
+```
 
 Notes:
 
@@ -340,21 +346,21 @@ Notes:
   falls back to the corresponding option
   (`--line12-switch`, `--line12-volume`, `--phones34-switch`, or `--phones34-volume`),
   which is then sent to the device, and a message is logged;
-- if the volume of the device is outside the configured
-  minimum and maximum dB levels, the ALSA control shows `0` or `100`,
-  a message is logged, and the device is left where it is.
+- the volume of the device is left where it is,
+  unless it is outside the configured minimum and maximum dB levels,
+  or it falls between two ALSA values: by default,
+  in those cases the volume shown by the ALSA control is sent to the device
+  (see the sections on `--bound-device-volume`
+  and `--enforce-alsa-volume` below).
 
 ### Reflect Device Changes In The ALSA Controls
 
 By default, the changes of state and volume made on the RME ADI-2 device
 (e.g., with its volume knob or its IR remote)
-are not reflected in the ALSA controls.
-
-To keep the ALSA controls in sync with the device while the service is running,
-specify the option `-s 1` / `--synchronize-state 1`:
+are reflected in the ALSA controls while the service is running:
 
 ```bash
-alsa-rme-adi2-volume-control --synchronize-state 1
+alsa-rme-adi2-volume-control
 ...
 [INFO] Monitoring the device for mute and volume changes
 
@@ -367,20 +373,21 @@ alsa-rme-adi2-volume-control --synchronize-state 1
 [INFO] GET mute off on line12
 ```
 
-The option can be combined with `--initialize-state-from-device 1`,
-so that the ALSA controls follow the device from the very start:
+To make the synchronization one-way only, from ALSA to the device,
+specify the option `-s 0` / `--synchronize-state 0`:
+the changes made on the device are then ignored.
 
 ```bash
-alsa-rme-adi2-volume-control --initialize-state-from-device 1 --synchronize-state 1
+alsa-rme-adi2-volume-control --synchronize-state 0
 ```
 
 Notes:
 
-- the minimum and maximum dB levels do not limit the knob of the device:
-  if the volume is moved outside them on the device,
-  the ALSA control shows `0` or `100`, a message is logged,
-  and the device is left where it is
-  (see the next section to pull the device back into the range instead);
+- by default, the minimum and maximum dB levels also limit
+  the knob of the device, and a volume set on the device
+  is rounded to the nearest ALSA value
+  (see the sections on `--bound-device-volume`
+  and `--enforce-alsa-volume` below);
 - if the device switches its active output by itself
   (e.g., when headphones are plugged in or unplugged),
   nothing changes in the ALSA controls;
@@ -392,8 +399,8 @@ Notes:
   until the next change on either side.
 
 > [!WARNING]
-> With `--initialize-state-from-device 1` or `--synchronize-state 1`
-> the service reads from the MIDI device,
+> Unless both `--initialize-state-from-device 0` and `--synchronize-state 0`
+> are specified, the service reads from the MIDI device,
 > but the MIDI input of the device can only be used by one program at a time.
 >
 > If another program is using it (e.g., `amidi --dump`,
@@ -405,17 +412,13 @@ Notes:
 
 A volume set on the device (e.g., with its knob or IR remote)
 might fall outside the configured minimum and maximum dB levels.
-By default, the ALSA control shows its minimum or maximum value,
-and the device is left exactly where it is.
-
-To keep the volume of the device within the configured dB levels instead,
-specify the option `-b 1` / `--bound-device-volume 1`:
+By default, the volume of the device is kept within those levels:
 whenever the volume read from the device is below the minimum
 or above the maximum dB level, that level is sent back to the device.
 
 ```bash
 # the device volume cannot exceed -10.0 dB on Line Output 1/2, not even using its knob
-alsa-rme-adi2-volume-control --synchronize-state 1 --bound-device-volume 1
+alsa-rme-adi2-volume-control
 ...
 # turn the volume knob of the device up to -9.5 dB
 [INFO] GET volume 100 == -9.5 dB on line12
@@ -423,13 +426,20 @@ alsa-rme-adi2-volume-control --synchronize-state 1 --bound-device-volume 1
 [INFO] SET volume 100 == -10.0 dB on line12
 ```
 
+To leave the device exactly where it is instead,
+with the ALSA control showing its minimum or maximum value,
+specify the option `-b 0` / `--bound-device-volume 0`:
+
+```bash
+alsa-rme-adi2-volume-control --bound-device-volume 0
+```
+
 Note:
 
-- the option has no effect, unless `--initialize-state-from-device 1`
-  or `--synchronize-state 1` is specified too;
-- a volume within the configured dB levels is never changed,
-  even if it falls between two ALSA values,
-  unless `--enforce-alsa-volume 1` is specified too
+- the option has no effect if both `--initialize-state-from-device 0`
+  and `--synchronize-state 0` are specified;
+- the option only concerns the volumes outside the configured dB levels:
+  those within them are covered by `--enforce-alsa-volume`
   (see the next section).
 
 ### Enforce The Exact ALSA Volume
@@ -437,37 +447,41 @@ Note:
 The volume of the RME ADI-2 device has a resolution of 0.1 dB,
 while the ALSA volume can only take the values in `[0, 100]`:
 a volume set on the device might fall between two ALSA values.
-By default, the ALSA control shows the nearest value,
-and the device is left exactly where it is.
-
-To make the device use the exact value shown by ALSA instead,
-specify the option `-e 1` / `--enforce-alsa-volume 1`:
+By default, the device is made to use the exact value shown by ALSA:
 whenever the volume read from the device is within the configured
 minimum and maximum dB levels, but it does not correspond exactly
 to an ALSA value, the volume of the ALSA value is sent back to the device.
 
 ```bash
 # with a 60 dB range, two consecutive ALSA values are 0.6 dB apart
-alsa-rme-adi2-volume-control --synchronize-state 1 --enforce-alsa-volume 1 --line12-min-db -60.0 --line12-max-db 0.0
+alsa-rme-adi2-volume-control --line12-min-db -60.0 --line12-max-db 0.0
 ...
 # turn the volume knob of the device to -30.5 dB
 [INFO] GET volume 49 == -30.5 dB on line12
 [INFO] SET volume 49 == -30.6 dB on line12
 ```
 
+To leave the device exactly where it is instead,
+with the ALSA control showing the nearest value,
+specify the option `-e 0` / `--enforce-alsa-volume 0`:
+
+```bash
+alsa-rme-adi2-volume-control --enforce-alsa-volume 0
+```
+
 Note:
 
-- the option has no effect, unless `--initialize-state-from-device 1`
-  or `--synchronize-state 1` is specified too;
-- the option does not bound the volume of the device: a volume outside
-  the configured minimum and maximum dB levels is left as it is,
-  unless `--bound-device-volume 1` is specified too
+- the option has no effect if both `--initialize-state-from-device 0`
+  and `--synchronize-state 0` are specified;
+- the option only concerns the volumes within the configured dB levels:
+  those outside them are covered by `--bound-device-volume`
   (see the previous section);
-- the option suits best volume ranges of at most 50 dB
+- the default behavior suits best volume ranges of at most 50 dB
   (like the default ones), where two consecutive ALSA values are
   at most 0.5 dB apart, which is the step of the volume knob of the device.
   With a wider range, a single step of the knob might be rounded back
-  to the value it started from.
+  to the value it started from: in that case,
+  consider specifying `--enforce-alsa-volume 0`.
 
 ### Register Absolute Minimum And Maximum Volume Levels
 

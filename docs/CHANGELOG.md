@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 > and this project adheres to
 > [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - To be released (tentatively on 2026-12-02)
+## [2.0.0] - 2026-12-02
 
 ### Added
 
@@ -16,6 +16,12 @@ All notable changes to this project will be documented in this file.
 - Command line option `-e / --enforce-alsa-volume`
 - Command line option `-i / --initialize-state-from-device`
 - Command line option `-s / --synchronize-state`
+
+### Changed
+
+- The initial mute and volume state is read from the device;
+  the explicit options `--line12-switch`, `--line12-volume`,
+  `--phones34-switch`, `--phones34-volume` are only used as fallback
 
 ### Removed
 
