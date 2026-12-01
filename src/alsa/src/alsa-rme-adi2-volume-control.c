@@ -3447,15 +3447,15 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "Creates ALSA mute and volume controls for RME ADI-2 devices.\n");
     fprintf(pStream, "\n");
     fprintf(pStream, "Options:\n"); /* keep sorted by short option, then lexicographically */
-    fprintf(pStream, "  -a, --add-db-metadata 0|1               Add dB metadata to the volume controls, so that mixers can display dB values (%d=do not add, %d=add, default: %d)\n", BOOL_FALSE, BOOL_TRUE, gpConfiguration.bAddDBMetadata);
+    fprintf(pStream, "  -a, --add-db-metadata %d|%d               Add dB metadata to the volume controls, so that mixers can display dB values (%d=do not add, %d=add, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, gpConfiguration.bAddDBMetadata);
     fprintf(pStream, "  -C, --card-number INTEGER               Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones\n");
     fprintf(pStream, "  -d, --device-name STRING                RME device name (case sensitive, default: '%s'); option --list-device-names prints the supported ones\n", DEFAULT_DEVICE_NAME);
     fprintf(pStream, "  -D, --device-id INTEGER                 RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones\n");
     fprintf(pStream, "      --exit-codes                        Print the exit codes\n");
     fprintf(pStream, "  -h, --help                              Print this help\n");
-    fprintf(pStream, "  -i, --initialize-state-from-device 0|1  Read the initial state and volume of each output from the device (%d=do not read, %d=read, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_INITIALIZE_STATE_FROM_DEVICE);
+    fprintf(pStream, "  -i, --initialize-state-from-device %d|%d  Read the initial state and volume of each output from the device (%d=do not read, %d=read, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_INITIALIZE_STATE_FROM_DEVICE);
     fprintf(pStream, "      --license                           Print the license\n");
-    fprintf(pStream, "  -k, --line12-switch 0|1                 Initial state for line output 1/2 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_LINE12_STARTUP_SWITCH_VALUE);
+    fprintf(pStream, "  -k, --line12-switch %d|%d                 Initial state for line output 1/2 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_LINE12_STARTUP_SWITCH_VALUE);
     fprintf(pStream, "  -K, --line12-volume INTEGER             Initial raw volume for line output 1/2 (in [0, 100], default: %d)\n", DEFAULT_LINE12_STARTUP_VOLUME_VALUE);
     fprintf(pStream, "  -l, --line12-min-db DB                  Minimum dB value for line output 1/2, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_LINE12_VOLUME_MIN_DB);
     fprintf(pStream, "  -L, --line12-max-db DB                  Maximum dB value for line output 1/2, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_LINE12_VOLUME_MAX_DB);
@@ -3468,12 +3468,12 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "      --no-lock-card                      Do not lock the ALSA card, allowing more than one instance to run on it\n");
     fprintf(pStream, "      --no-phones34                       Do not install controls for phones output 3/4\n");
     fprintf(pStream, "      --no-uninstall-on-exit              Do not uninstall ALSA user-defined control elements when the program exits\n");
-    fprintf(pStream, "  -o, --phones34-switch 0|1               Initial state for phones output 3/4 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_PHONES34_STARTUP_SWITCH_VALUE);
+    fprintf(pStream, "  -o, --phones34-switch %d|%d               Initial state for phones output 3/4 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_PHONES34_STARTUP_SWITCH_VALUE);
     fprintf(pStream, "  -O, --phones34-volume INTEGER           Initial raw volume for phones output 3/4 (in [0, 100], default: %d)\n", DEFAULT_PHONES34_STARTUP_VOLUME_VALUE);
     fprintf(pStream, "  -p, --phones34-min-db DB                Minimum dB value for phones output 3/4, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MIN_DB);
     fprintf(pStream, "  -P, --phones34-max-db DB                Maximum dB value for phones output 3/4, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MAX_DB);
-    fprintf(pStream, "  -r, --resend-read-state 0|1             Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (%d=do not resend, %d=resend, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_RESEND_READ_STATE);
-    fprintf(pStream, "  -s, --synchronize-state 0|1             Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNCHRONIZE_STATE);
+    fprintf(pStream, "  -r, --resend-read-state %d|%d             Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (%d=do not resend, %d=resend, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_RESEND_READ_STATE);
+    fprintf(pStream, "  -s, --synchronize-state %d|%d             Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNCHRONIZE_STATE);
     fprintf(pStream, "      --uninstall                         Uninstall ALSA user-defined control elements and exit\n");
     fprintf(pStream, "  -v, --verbose                           Enable verbose output\n");
     fprintf(pStream, "  -V, --version                           Print the name and version of this program and exit\n");
