@@ -5,6 +5,16 @@ that have been tested working (or not):
 
 | RME ADI-2 Device | Architecture (2) | OS              | OS Version          | ALSA Version (3) | Service Version (4) | Working? (1)       | Date       | Tester     | Notes                |
 | ---------------- | ---------------- | --------------- | ------------------- | ---------------- | ------------------- | ------------------ | ---------- | ---------- | -------------------- |
+| ADI-2/4 Pro SE   | `aarch64`        | Raspberry Pi OS | `trixie 2026-10-06` |                  | `1.2.0`             | :white_check_mark: | 2026-12-01 | `pettarin` | Raspberry Pi 5       |
+| ADI-2/4 Pro SE   | `aarch64` (5)    | Volumio OS      | `4.258`             |                  | `1.2.0`             | :white_check_mark: | 2026-12-01 | `pettarin` | Raspberry Pi 5       |
+| ADI-2/4 Pro SE   | `armhf`   (5)    | Volumio OS      | `4.239`             |                  | `1.2.0`             | :white_check_mark: | 2026-12-01 | `pettarin` | Raspberry Pi 3B+     |
+| ADI-2/4 Pro SE   | `x86_64`         | Debian          | `testing`           | `k6.1.0-3-amd64` | `1.2.0`             | :white_check_mark: | 2026-12-01 | `pettarin` | Lenovo ThinkPad X260 |
+| ADI-2/4 Pro SE   | `x86_64`         | Volumio OS      | `4.258`             |                  | `1.2.0`             | :white_check_mark: | 2026-12-01 | `pettarin` | VM in Proxmox VM     |
+| ADI-2/4 Pro SE   | `aarch64`        | Raspberry Pi OS | `trixie 2026-10-06` |                  | `1.1.0`             | :white_check_mark: | 2026-11-30 | `pettarin` | Raspberry Pi 5       |
+| ADI-2/4 Pro SE   | `aarch64` (5)    | Volumio OS      | `4.258`             |                  | `1.1.0`             | :white_check_mark: | 2026-11-30 | `pettarin` | Raspberry Pi 5       |
+| ADI-2/4 Pro SE   | `armhf`   (5)    | Volumio OS      | `4.239`             |                  | `1.1.0`             | :white_check_mark: | 2026-11-30 | `pettarin` | Raspberry Pi 3B+     |
+| ADI-2/4 Pro SE   | `x86_64`         | Debian          | `testing`           | `k6.1.0-3-amd64` | `1.1.0`             | :white_check_mark: | 2026-11-30 | `pettarin` | Lenovo ThinkPad X260 |
+| ADI-2/4 Pro SE   | `x86_64`         | Volumio OS      | `4.258`             |                  | `1.1.0`             | :white_check_mark: | 2026-11-30 | `pettarin` | VM in Proxmox VM     |
 | ADI-2/4 Pro SE   | `aarch64`        | Raspberry Pi OS | `trixie 2026-10-06` |                  | `1.0.2`             | :white_check_mark: | 2026-11-18 | `pettarin` | Raspberry Pi 5       |
 | ADI-2/4 Pro SE   | `aarch64` (5)    | Volumio OS      | `4.245`             |                  | `1.0.2`             | :white_check_mark: | 2026-11-18 | `pettarin` | Raspberry Pi 5       |
 | ADI-2/4 Pro SE   | `armhf`   (5)    | Volumio OS      | `4.239`             |                  | `1.0.2`             | :white_check_mark: | 2026-11-18 | `pettarin` | Raspberry Pi 3B+     |
