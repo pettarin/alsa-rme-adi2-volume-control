@@ -296,6 +296,13 @@ or ALSA card number (e.g., no RME ADI-2 device connected,
 or wrong command line arguments have been provided),
 the execution terminates with an error.
 
+A lock on the ALSA card is acquired at this point,
+to ensure that no other instance of the program is running
+and controlling the same ALSA card,
+unless the `--no-lock-card` option was specified.
+If the lock cannot be acquired, the execution terminates
+with an error.
+
 Then, any ALSA user-defined control elements from a prior execution
 are removed from the determined ALSA card.
 

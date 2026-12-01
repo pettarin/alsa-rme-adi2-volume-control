@@ -12,6 +12,9 @@ Rough plan, broken down by milestone:
   that is, reflecting changes from the device
   to the ALSA user-defined control elements
 - Support "do not change volume at startup" option
+
+## v3.0.0
+
 - Define the packaging for a release, change the install.sh script to use it
   instead of relying on a (remote, fetch-able) git clone of the repository
 
