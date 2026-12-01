@@ -5,7 +5,7 @@ Run with `--help` to print the full usage message:
 ```bash
 alsa-rme-adi2-volume-control --help
 
-Usage: /alsa-rme-adi2-volume-control [options]
+Usage: alsa-rme-adi2-volume-control [options]
 
 Creates ALSA mute and volume controls for RME ADI-2 devices.
 
@@ -47,7 +47,7 @@ Examples:
   alsa-rme-adi2-volume-control --list-midi-devices
   alsa-rme-adi2-volume-control --uninstall
   alsa-rme-adi2-volume-control --verbose --device-name "ADI-2 DAC"
-  alsa-rme-adi2-volume-control --card-number 1 --device-id 0x73 --line12-min-db -25.0 --line12-max-db 0.0 --line12-volume 70 --line12-switch 1 --no-phones34
+  alsa-rme-adi2-volume-control --card-number 1 --device-id 0x73 --line12-min-db -25.0 --line12-max-db 0.0 --initialize-state-from-device 0 --line12-volume 70 --line12-switch 1 --no-phones34
 ```
 
 ## How To ...
