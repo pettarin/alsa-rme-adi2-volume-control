@@ -332,7 +332,7 @@ the execution terminates with an error.
 > to override this autodetection mechanism, please refer to the
 > [Usage](USAGE.md) document.
 
-If `--get-initial-volume-from-device 1` or `--sync-state 1` is specified,
+If `--get-initial-volume-from-device 1` or `--synchronize-state 1` is specified,
 the MIDI device is opened a second time, for reading only.
 The MIDI input can only be used by one program at a time:
 if it is in use, the execution terminates with an error.
@@ -348,7 +348,7 @@ and it waits, for at most 2 seconds, until the device has reported
 the volume and the mute state of each controlled output.
 If the program receives a `SIGTERM` or `SIGINT` signal during this wait,
 it terminates without sending anything to the device.
-Unless `--sync-state 1` is specified too,
+Unless `--synchronize-state 1` is specified too,
 the MIDI input is closed once the initial state has been read.
 
 If the ALSA card and MIDI device have been successfully opened,
@@ -401,7 +401,7 @@ A copy of the 2023-10-01 version of that document
 can be found in the
 [res/ directory](../res/).
 
-If `--sync-state 1` is specified, the monitor loop also watches
+If `--synchronize-state 1` is specified, the monitor loop also watches
 the MIDI input, for the opposite direction.
 The RME ADI-2 device sends a MIDI SysEx message whenever
 one of its parameters is changed on the device itself
@@ -463,6 +463,6 @@ document for a more detailed discussion and examples of these options.
 > the ALSA controls will not be updated accordingly.
 >
 > The opposite direction is enabled by the options
-> `--get-initial-volume-from-device 1` and `--sync-state 1`,
+> `--get-initial-volume-from-device 1` and `--synchronize-state 1`,
 > as described above.
 

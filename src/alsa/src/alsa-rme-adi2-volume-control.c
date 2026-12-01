@@ -3283,7 +3283,7 @@ static int validate_boolean_options(void) {
         {"--add-db-metadata", gpConfiguration.bAddDBMetadata},
         {"--get-initial-volume-from-device", gpConfiguration.bGetInitialVolumeFromDevice},
         {"--resend-read-state", gpConfiguration.bResendReadState},
-        {"--sync-state", gpConfiguration.bSyncState},
+        {"--synchronize-state", gpConfiguration.bSyncState},
     };
     size_t cCount = sizeof(pstPairs) / sizeof(pstPairs[0]);
 
@@ -3474,7 +3474,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  -p, --phones34-min-db DB        Minimum dB value for phones output 3/4, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MIN_DB);
     fprintf(pStream, "  -P, --phones34-max-db DB        Maximum dB value for phones output 3/4, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MAX_DB);
     fprintf(pStream, "  -r, --resend-read-state INTEGER Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (%d=do not resend, %d=resend, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_RESEND_READ_STATE);
-    fprintf(pStream, "  -s, --sync-state INTEGER        Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNC_STATE);
+    fprintf(pStream, "  -s, --synchronize-state INTEGER Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNC_STATE);
     fprintf(pStream, "      --uninstall                 Uninstall ALSA user-defined control elements and exit\n");
     fprintf(pStream, "  -v, --verbose                   Enable verbose output\n");
     fprintf(pStream, "  -V, --version                   Print the name and version of this program and exit\n");
@@ -3485,7 +3485,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  %s --uninstall\n", sProgramName);
     fprintf(pStream, "  %s --verbose --device-name \"%s\"\n", sProgramName, DEVICE_NAME_RME_ADI2_DAC);
     fprintf(pStream, "  %s --card-number 1 --device-id 0x%02X --line12-min-db -25.0 --line12-max-db 0.0 --line12-volume 70 --line12-switch 1 --no-phones34\n", sProgramName, RME_DEVICE_FAMILY_ADI24_PRO);
-    fprintf(pStream, "  %s --get-initial-volume-from-device 1 --sync-state 1\n", sProgramName);
+    fprintf(pStream, "  %s --get-initial-volume-from-device 1 --synchronize-state 1\n", sProgramName);
 }
 
 static void print_exit_codes(void) {
@@ -3641,7 +3641,7 @@ static int parse_args(int argc, char *argv[]) {
         {"phones34-switch",      required_argument, 0, 'o'},
         {"phones34-volume",      required_argument, 0, 'O'},
         {"resend-read-state",    required_argument, 0, 'r'},
-        {"sync-state",           required_argument, 0, 's'},
+        {"synchronize-state",    required_argument, 0, 's'},
         {"uninstall",            no_argument,       0, 'u'},    /* the short form is not public */
         {"verbose",              no_argument,       0, 'v'},
         {"version",              no_argument,       0, 'V'},
@@ -3783,7 +3783,7 @@ static int parse_args(int argc, char *argv[]) {
                 break;
             case 's':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--sync-state", optarg, 10, BOOL_FALSE, &(gpConfiguration.bSyncState)
+                    "--synchronize-state", optarg, 10, BOOL_FALSE, &(gpConfiguration.bSyncState)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }

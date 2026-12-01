@@ -14,7 +14,7 @@ All notable changes to this project will be documented in this file.
 
 - Command line option `-g / --get-initial-volume-from-device`
 - Command line option `-r / --resend-read-state`
-- Command line option `-s / --sync-state`
+- Command line option `-s / --synchronize-state`
 
 ### Removed
 

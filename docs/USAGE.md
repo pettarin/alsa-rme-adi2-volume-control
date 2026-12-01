@@ -37,7 +37,7 @@ Options:
   -p, --phones34-min-db DB        Minimum dB value for phones output 3/4, corresponding to 0% volume (in [-93.8, 6.0], default: -90.0 dB)
   -P, --phones34-max-db DB        Maximum dB value for phones output 3/4, corresponding to 100% volume (in [-93.8, 6.0], default: -40.0 dB)
   -r, --resend-read-state INTEGER Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (0=do not resend, 1=resend, default: 0)
-  -s, --sync-state INTEGER        Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (0=do not sync, 1=sync, default: 0)
+  -s, --synchronize-state INTEGER Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (0=do not sync, 1=sync, default: 0)
       --uninstall                 Uninstall ALSA user-defined control elements and exit
   -v, --verbose                   Enable verbose output
   -V, --version                   Print the name and version of this program and exit
@@ -48,7 +48,7 @@ Examples:
   alsa-rme-adi2-volume-control --uninstall
   alsa-rme-adi2-volume-control --verbose --device-name "ADI-2 DAC"
   alsa-rme-adi2-volume-control --card-number 1 --device-id 0x73 --line12-min-db -25.0 --line12-max-db 0.0 --line12-volume 70 --line12-switch 1 --no-phones34
-  alsa-rme-adi2-volume-control --get-initial-volume-from-device 1 --sync-state 1
+  alsa-rme-adi2-volume-control --get-initial-volume-from-device 1 --synchronize-state 1
 ```
 
 ## How To ...
@@ -352,10 +352,10 @@ By default, the changes of state and volume made on the RME ADI-2 device
 are not reflected in the ALSA controls.
 
 To keep the ALSA controls in sync with the device while the service is running,
-specify the option `-s 1` / `--sync-state 1`:
+specify the option `-s 1` / `--synchronize-state 1`:
 
 ```bash
-alsa-rme-adi2-volume-control --sync-state 1
+alsa-rme-adi2-volume-control --synchronize-state 1
 ...
 [INFO] Monitoring the device for mute and volume changes
 
@@ -372,7 +372,7 @@ The option can be combined with `--get-initial-volume-from-device 1`,
 so that the ALSA controls follow the device from the very start:
 
 ```bash
-alsa-rme-adi2-volume-control --get-initial-volume-from-device 1 --sync-state 1
+alsa-rme-adi2-volume-control --get-initial-volume-from-device 1 --synchronize-state 1
 ```
 
 Notes:
@@ -393,7 +393,7 @@ Notes:
   until the next change on either side.
 
 > [!WARNING]
-> With `--get-initial-volume-from-device 1` or `--sync-state 1`
+> With `--get-initial-volume-from-device 1` or `--synchronize-state 1`
 > the service reads from the MIDI device,
 > but the MIDI input of the device can only be used by one program at a time.
 >
@@ -419,7 +419,7 @@ the volume of the ALSA value is sent back to the device.
 
 ```bash
 # the device volume cannot exceed -10.0 dB on Line Output 1/2, not even using its knob
-alsa-rme-adi2-volume-control --sync-state 1 --resend-read-state 1
+alsa-rme-adi2-volume-control --synchronize-state 1 --resend-read-state 1
 ...
 # turn the volume knob of the device up to -9.5 dB
 [INFO] GET volume 100 == -9.5 dB on line12
@@ -430,7 +430,7 @@ alsa-rme-adi2-volume-control --sync-state 1 --resend-read-state 1
 Note:
 
 - the option has no effect, unless `--get-initial-volume-from-device 1`
-  or `--sync-state 1` is specified too;
+  or `--synchronize-state 1` is specified too;
 - the option suits best volume ranges of at most 50 dB
   (like the default ones), where two consecutive ALSA values are
   at most 0.5 dB apart, which is the step of the volume knob of the device.
