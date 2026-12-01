@@ -417,11 +417,17 @@ and it is not sent back to the device.
 In each iteration of the loop the messages of the device
 are processed before the ALSA events.
 
-A volume read from the device is not sent back to it,
-unless `--resend-read-state 1` is specified and the volume
-does not correspond exactly to a value in `[0, 100]`
-of the ALSA volume control:
-in that case, the volume of that value is sent to the device.
+A volume read from the device is not sent back to it, unless:
+
+- `--bound-device-volume 1` is specified and the volume
+  is outside the minimum and maximum dB levels of the output; or
+- `--enforce-alsa-volume 1` is specified and the volume
+  is inside those levels, but it does not correspond exactly
+  to a value in `[0, 100]` of the ALSA volume control.
+
+Note that the two options are independent.
+If both are `1`, the device volume (in dB) is guaranteed
+to be exactly identical to the ALSA volume (in `[0, 100]`).
 
 The monitor loop terminates whenever the RME ADI-2 device
 is disconnected or the program receives a `SIGTERM` interrupt

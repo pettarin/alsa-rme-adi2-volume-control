@@ -12,8 +12,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Command line option `-b / --bound-device-volume`
+- Command line option `-e / --enforce-alsa-volume`
 - Command line option `-i / --initialize-state-from-device`
-- Command line option `-r / --resend-read-state`
 - Command line option `-s / --synchronize-state`
 
 ### Removed

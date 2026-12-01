@@ -120,6 +120,8 @@ typedef struct {
     int iCardNumber;                                        /* ALSA card number, or CARD_NUMBER_NOT_SET */
     int iDeviceID;                                          /* RME device ID, or DEVICE_ID_NOT_SET */
     int bAddDBMetadata;                                     /* true to add dB metadata to the volume control elements */
+    int bBoundDeviceVolume;                                 /* true to bound the volume of the device to the min/max dB values */
+    int bEnforceALSAVolume;                                 /* true to enforce the exact ALSA volume on the device */
     int bInitializeStateFromDevice;                         /* true to read the initial state and volume from the device */
     int bListCards;                                         /* true to list the ALSA cards and exit */
     int bListDeviceIDs;                                     /* true to list the supported device IDs and exit */
@@ -130,7 +132,6 @@ typedef struct {
     int bPrintLicense;                                      /* true to print the license and exit */
     int bPrintUsage;                                        /* true to print the usage and exit */
     int bPrintVersion;                                      /* true to print the version and exit */
-    int bResendReadState;                                   /* true to send the volume read from the device back to it */
     int bSynchronizeState;                                  /* true to reflect the changes made on the device in the ALSA controls */
     int bUninstall;                                         /* true to uninstall the control elements and exit */
     int bUninstallOnExit;                                   /* true to uninstall the control elements when the program exits */
@@ -187,6 +188,8 @@ static ServiceConfiguration gpConfiguration = {
     .iCardNumber = DEFAULT_CARD_NUMBER,
     .iDeviceID = DEFAULT_DEVICE_ID,
     .bAddDBMetadata = DEFAULT_ADD_DB_METADATA,
+    .bBoundDeviceVolume = DEFAULT_BOUND_DEVICE_VOLUME,
+    .bEnforceALSAVolume = DEFAULT_ENFORCE_ALSA_VOLUME,
     .bInitializeStateFromDevice = DEFAULT_INITIALIZE_STATE_FROM_DEVICE,
     .bListCards = DEFAULT_LIST_CARDS,
     .bListDeviceIDs = DEFAULT_LIST_DEVICE_IDS,
@@ -197,7 +200,6 @@ static ServiceConfiguration gpConfiguration = {
     .bPrintLicense = DEFAULT_PRINT_LICENSE,
     .bPrintUsage = DEFAULT_PRINT_USAGE,
     .bPrintVersion = DEFAULT_PRINT_VERSION,
-    .bResendReadState = DEFAULT_RESEND_READ_STATE,
     .bSynchronizeState = DEFAULT_SYNCHRONIZE_STATE,
     .bUninstall = DEFAULT_UNINSTALL,
     .bUninstallOnExit = DEFAULT_UNINSTALL_ON_EXIT,
@@ -2299,28 +2301,37 @@ static int control_has_new_state(OutputControl *pOutputControl) {
 /* Return true if a volume read from the device must be sent back to it,
  * and false otherwise.
  *
- * It must be sent back only if requested (--resend-read-state)
- * and if the device is not already where the volume value iVolume,
- * which represents the read dValueDB in the control, would put it:
- * that is, if dValueDB is not on the grid of the volume values,
- * or it is outside [dVolumeMinDB, dVolumeMaxDB].
- * Sending nothing when the device is already there
- * is what keeps reading and resending from looping. */
+ * It is never sent back if the device already is where the volume
+ * value iVolume, which represents the read dValueDB in the control,
+ * would put it: sending nothing when the device is already there
+ * is what keeps reading and resending from looping.
+ *
+ * Otherwise, it is sent back:
+ * - if dValueDB is outside [dVolumeMinDB, dVolumeMaxDB],
+ *   only if the device volume must be bounded (--bound-device-volume);
+ * - if dValueDB is inside [dVolumeMinDB, dVolumeMaxDB],
+ *   but off the grid of the volume values, only if the exact
+ *   ALSA volume must be enforced (--enforce-alsa-volume).
+ *
+ * The two options are independent: neither implies the other. */
 static int is_volume_resend_needed(
     int iVolume,
     double dValueDB,
     double dVolumeMinDB,
     double dVolumeMaxDB
 ) {
-    return (
-        BOOL_IS_TRUE(gpConfiguration.bResendReadState) &&
-        BOOL_IS_FALSE(is_volume_control_value_at_db(
-            iVolume,
-            dValueDB,
-            dVolumeMinDB,
-            dVolumeMaxDB
-        ))
-    ) ? BOOL_TRUE : BOOL_FALSE;
+    if (BOOL_IS_TRUE(is_volume_control_value_at_db(
+        iVolume,
+        dValueDB,
+        dVolumeMinDB,
+        dVolumeMaxDB
+    ))) {
+        return BOOL_FALSE;
+    }
+    if ((dValueDB < dVolumeMinDB) || (dValueDB > dVolumeMaxDB)) {
+        return gpConfiguration.bBoundDeviceVolume;
+    }
+    return gpConfiguration.bEnforceALSAVolume;
 }
 
 /* Keep track of whether the volume of the device is outside
@@ -3281,8 +3292,9 @@ static int validate_midi_device(void) {
 static int validate_boolean_options(void) {
     StringIntegerPair pstPairs[] = {
         {"--add-db-metadata", gpConfiguration.bAddDBMetadata},
+        {"--bound-device-volume", gpConfiguration.bBoundDeviceVolume},
+        {"--enforce-alsa-volume", gpConfiguration.bEnforceALSAVolume},
         {"--initialize-state-from-device", gpConfiguration.bInitializeStateFromDevice},
-        {"--resend-read-state", gpConfiguration.bResendReadState},
         {"--synchronize-state", gpConfiguration.bSynchronizeState},
     };
     size_t cCount = sizeof(pstPairs) / sizeof(pstPairs[0]);
@@ -3448,9 +3460,11 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "\n");
     fprintf(pStream, "Options:\n"); /* keep sorted by short option, then lexicographically */
     fprintf(pStream, "  -a, --add-db-metadata %d|%d               Add dB metadata to the volume controls, so that mixers can display dB values (%d=do not add, %d=add, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, gpConfiguration.bAddDBMetadata);
+    fprintf(pStream, "  -b, --bound-device-volume %d|%d           Bound the device volume to the min/max dB values (%d=do not bound, %d=bound, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_BOUND_DEVICE_VOLUME);
     fprintf(pStream, "  -C, --card-number INTEGER               Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones\n");
     fprintf(pStream, "  -d, --device-name STRING                RME device name (case sensitive, default: '%s'); option --list-device-names prints the supported ones\n", DEFAULT_DEVICE_NAME);
     fprintf(pStream, "  -D, --device-id INTEGER                 RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones\n");
+    fprintf(pStream, "  -e, --enforce-alsa-volume %d|%d           Enforce the exact ALSA volume on the device (%d=do not enforce, %d=enforce; default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_ENFORCE_ALSA_VOLUME);
     fprintf(pStream, "      --exit-codes                        Print the exit codes\n");
     fprintf(pStream, "  -h, --help                              Print this help\n");
     fprintf(pStream, "  -i, --initialize-state-from-device %d|%d  Read the initial state and volume of each output from the device (%d=do not read, %d=read, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_INITIALIZE_STATE_FROM_DEVICE);
@@ -3472,8 +3486,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  -O, --phones34-volume INTEGER           Initial raw volume for phones output 3/4 (in [0, 100], default: %d)\n", DEFAULT_PHONES34_STARTUP_VOLUME_VALUE);
     fprintf(pStream, "  -p, --phones34-min-db DB                Minimum dB value for phones output 3/4, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MIN_DB);
     fprintf(pStream, "  -P, --phones34-max-db DB                Maximum dB value for phones output 3/4, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MAX_DB);
-    fprintf(pStream, "  -r, --resend-read-state %d|%d             Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (%d=do not resend, %d=resend, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_RESEND_READ_STATE);
-    fprintf(pStream, "  -s, --synchronize-state %d|%d             Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNCHRONIZE_STATE);
+    fprintf(pStream, "  -s, --synchronize-state %d|%d             Reflect the state and volume changes made on the device (knob or IR remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNCHRONIZE_STATE);
     fprintf(pStream, "      --uninstall                         Uninstall ALSA user-defined control elements and exit\n");
     fprintf(pStream, "  -v, --verbose                           Enable verbose output\n");
     fprintf(pStream, "  -V, --version                           Print the name and version of this program and exit\n");
@@ -3614,9 +3627,11 @@ static int parse_args(int argc, char *argv[]) {
     struct option long_opts[] = {
         /* keep sorted by long option name; use {0,0,0,0} sentinel to end */
         {"add-db-metadata",              required_argument, 0, 'a'},
+        {"bound-device-volume",          required_argument, 0, 'b'},
         {"card-number",                  required_argument, 0, 'C'},
         {"device-id",                    required_argument, 0, 'D'},
         {"device-name",                  required_argument, 0, 'd'},
+        {"enforce-alsa-volume",          required_argument, 0, 'e'},
         {"exit-codes",                   no_argument,       0, 'E'},    /* the short form is not public */
         {"help",                         no_argument,       0, 'h'},
         {"initialize-state-from-device", required_argument, 0, 'i'},
@@ -3638,7 +3653,6 @@ static int parse_args(int argc, char *argv[]) {
         {"phones34-min-db",              required_argument, 0, 'p'},
         {"phones34-switch",              required_argument, 0, 'o'},
         {"phones34-volume",              required_argument, 0, 'O'},
-        {"resend-read-state",            required_argument, 0, 'r'},
         {"synchronize-state",            required_argument, 0, 's'},
         {"uninstall",                    no_argument,       0, 'u'},    /* the short form is not public */
         {"verbose",                      no_argument,       0, 'v'},
@@ -3652,7 +3666,7 @@ static int parse_args(int argc, char *argv[]) {
         (opt = getopt_long(
             argc,
             argv,
-            "a:C:d:D:Ehi:k:K:l:L:M:No:O:p:P:Qr:Rs:STuUvVXYZ",
+            "a:b:C:d:D:e:Ehi:k:K:l:L:M:No:O:p:P:QRs:STuUvVXYZ",
             long_opts,
             NULL
         )) != -1
@@ -3661,6 +3675,13 @@ static int parse_args(int argc, char *argv[]) {
             case 'a':
                 if (BOOL_IS_FALSE(parse_integer_option(
                     "--add-db-metadata", optarg, 10, BOOL_FALSE, &(gpConfiguration.bAddDBMetadata)
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
+                break;
+            case 'b':
+                if (BOOL_IS_FALSE(parse_integer_option(
+                    "--bound-device-volume", optarg, 10, BOOL_FALSE, &(gpConfiguration.bBoundDeviceVolume)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
@@ -3686,6 +3707,13 @@ static int parse_args(int argc, char *argv[]) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
                 bDeviceIDWasSet = BOOL_TRUE;
+                break;
+            case 'e':
+                if (BOOL_IS_FALSE(parse_integer_option(
+                    "--enforce-alsa-volume", optarg, 10, BOOL_FALSE, &(gpConfiguration.bEnforceALSAVolume)
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
                 break;
             case 'E':
                 gpConfiguration.bPrintExitCodes = BOOL_TRUE;
@@ -3768,13 +3796,6 @@ static int parse_args(int argc, char *argv[]) {
                 break;
             case 'Q':
                 gpConfiguration.bListMIDIDevices = BOOL_TRUE;
-                break;
-            case 'r':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--resend-read-state", optarg, 10, BOOL_FALSE, &(gpConfiguration.bResendReadState)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
                 break;
             case 'R':
                 gpConfiguration.bPrintLicense = BOOL_TRUE;
