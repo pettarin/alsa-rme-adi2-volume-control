@@ -12,7 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- Command line option `-g / --get-initial-volume-from-device`
+- Command line option `-i / --initialize-state-from-device`
 - Command line option `-r / --resend-read-state`
 - Command line option `-s / --synchronize-state`
 

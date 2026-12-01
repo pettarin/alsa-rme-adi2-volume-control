@@ -162,7 +162,7 @@
 #define DEFAULT_CARD_NUMBER                         CARD_NUMBER_NOT_SET
 #define DEFAULT_DEVICE_ID                           DEVICE_ID_NOT_SET
 #define DEFAULT_DEVICE_NAME                         DEVICE_NAME_AUTODETECT
-#define DEFAULT_GET_INITIAL_VOLUME_FROM_DEVICE      BOOL_FALSE
+#define DEFAULT_INITIALIZE_STATE_FROM_DEVICE        BOOL_FALSE
 #define DEFAULT_LIST_CARDS                          BOOL_FALSE
 #define DEFAULT_LIST_DEVICE_IDS                     BOOL_FALSE
 #define DEFAULT_LIST_DEVICE_NAMES                   BOOL_FALSE

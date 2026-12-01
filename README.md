@@ -54,7 +54,7 @@ which might impact the quality of the reproduced audio stream.
 > the ALSA controls will not be updated accordingly.
 >
 > The opposite direction can be enabled with the options
-> `--get-initial-volume-from-device 1`
+> `--initialize-state-from-device 1`
 > (start from the state and volume of the device) and
 > `--synchronize-state 1`
 > (reflect the changes made on the device in the ALSA controls),

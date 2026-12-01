@@ -120,7 +120,7 @@ typedef struct {
     int iCardNumber;                                        /* ALSA card number, or CARD_NUMBER_NOT_SET */
     int iDeviceID;                                          /* RME device ID, or DEVICE_ID_NOT_SET */
     int bAddDBMetadata;                                     /* true to add dB metadata to the volume control elements */
-    int bGetInitialVolumeFromDevice;                        /* true to read the initial state and volume from the device */
+    int bInitializeStateFromDevice;                         /* true to read the initial state and volume from the device */
     int bListCards;                                         /* true to list the ALSA cards and exit */
     int bListDeviceIDs;                                     /* true to list the supported device IDs and exit */
     int bListDeviceNames;                                   /* true to list the supported device names and exit */
@@ -187,7 +187,7 @@ static ServiceConfiguration gpConfiguration = {
     .iCardNumber = DEFAULT_CARD_NUMBER,
     .iDeviceID = DEFAULT_DEVICE_ID,
     .bAddDBMetadata = DEFAULT_ADD_DB_METADATA,
-    .bGetInitialVolumeFromDevice = DEFAULT_GET_INITIAL_VOLUME_FROM_DEVICE,
+    .bInitializeStateFromDevice = DEFAULT_INITIALIZE_STATE_FROM_DEVICE,
     .bListCards = DEFAULT_LIST_CARDS,
     .bListDeviceIDs = DEFAULT_LIST_DEVICE_IDS,
     .bListDeviceNames = DEFAULT_LIST_DEVICE_NAMES,
@@ -3281,7 +3281,7 @@ static int validate_midi_device(void) {
 static int validate_boolean_options(void) {
     StringIntegerPair pstPairs[] = {
         {"--add-db-metadata", gpConfiguration.bAddDBMetadata},
-        {"--get-initial-volume-from-device", gpConfiguration.bGetInitialVolumeFromDevice},
+        {"--initialize-state-from-device", gpConfiguration.bInitializeStateFromDevice},
         {"--resend-read-state", gpConfiguration.bResendReadState},
         {"--synchronize-state", gpConfiguration.bSynchronizeState},
     };
@@ -3447,37 +3447,36 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "Creates ALSA mute and volume controls for RME ADI-2 devices.\n");
     fprintf(pStream, "\n");
     fprintf(pStream, "Options:\n"); /* keep sorted by short option, then lexicographically */
-    fprintf(pStream, "  -a, --add-db-metadata INTEGER   Add dB metadata to the volume controls, so that mixers can display dB values (%d=do not add, %d=add, default: %d)\n", BOOL_FALSE, BOOL_TRUE, gpConfiguration.bAddDBMetadata);
-    fprintf(pStream, "  -C, --card-number INTEGER       Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones\n");
-    fprintf(pStream, "  -d, --device-name STRING        RME device name (case sensitive, default: '%s'); option --list-device-names prints the supported ones\n", DEFAULT_DEVICE_NAME);
-    fprintf(pStream, "  -D, --device-id INTEGER         RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones\n");
-    fprintf(pStream, "      --exit-codes                Print the exit codes\n");
-    fprintf(pStream, "  -g, --get-initial-volume-from-device INTEGER\n");
-    fprintf(pStream, "                                  Read the initial state and volume of each output from the device, instead of using --line12-switch, --line12-volume, --phones34-switch, and --phones34-volume (%d=do not read, %d=read, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_GET_INITIAL_VOLUME_FROM_DEVICE);
-    fprintf(pStream, "  -h, --help                      Print this help\n");
-    fprintf(pStream, "      --license                   Print the license\n");
-    fprintf(pStream, "  -k, --line12-switch INTEGER     Initial state for line output 1/2 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_LINE12_STARTUP_SWITCH_VALUE);
-    fprintf(pStream, "  -K, --line12-volume INTEGER     Initial raw volume for line output 1/2 (in [0, 100], default: %d)\n", DEFAULT_LINE12_STARTUP_VOLUME_VALUE);
-    fprintf(pStream, "  -l, --line12-min-db DB          Minimum dB value for line output 1/2, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_LINE12_VOLUME_MIN_DB);
-    fprintf(pStream, "  -L, --line12-max-db DB          Maximum dB value for line output 1/2, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_LINE12_VOLUME_MAX_DB);
-    fprintf(pStream, "      --list-cards                List all ALSA cards and exit\n");
-    fprintf(pStream, "      --list-device-ids           List all supported device IDs and exit\n");
-    fprintf(pStream, "      --list-device-names         List all supported device names and exit\n");
-    fprintf(pStream, "      --list-midi-devices         List all MIDI devices and exit\n");
-    fprintf(pStream, "  -M, --midi-device STRING        Use the specified MIDI device: 'autodetect' (default) or 'hw:X[,Y[,Z]]'; option --list-midi-devices prints the detected ones\n");
-    fprintf(pStream, "      --no-line12                 Do not install controls for line output 1/2\n");
-    fprintf(pStream, "      --no-lock-card              If specified, do not lock the ALSA card, allowing more than one instance to run on it\n");
-    fprintf(pStream, "      --no-phones34               Do not install controls for phones output 3/4\n");
-    fprintf(pStream, "      --no-uninstall-on-exit      If specified, do not uninstall ALSA user-defined control elements when the program exits\n");
-    fprintf(pStream, "  -o, --phones34-switch INTEGER   Initial state for phones output 3/4 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_PHONES34_STARTUP_SWITCH_VALUE);
-    fprintf(pStream, "  -O, --phones34-volume INTEGER   Initial raw volume for phones output 3/4 (in [0, 100], default: %d)\n", DEFAULT_PHONES34_STARTUP_VOLUME_VALUE);
-    fprintf(pStream, "  -p, --phones34-min-db DB        Minimum dB value for phones output 3/4, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MIN_DB);
-    fprintf(pStream, "  -P, --phones34-max-db DB        Maximum dB value for phones output 3/4, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MAX_DB);
-    fprintf(pStream, "  -r, --resend-read-state INTEGER Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (%d=do not resend, %d=resend, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_RESEND_READ_STATE);
-    fprintf(pStream, "  -s, --synchronize-state INTEGER Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNCHRONIZE_STATE);
-    fprintf(pStream, "      --uninstall                 Uninstall ALSA user-defined control elements and exit\n");
-    fprintf(pStream, "  -v, --verbose                   Enable verbose output\n");
-    fprintf(pStream, "  -V, --version                   Print the name and version of this program and exit\n");
+    fprintf(pStream, "  -a, --add-db-metadata 0|1               Add dB metadata to the volume controls, so that mixers can display dB values (%d=do not add, %d=add, default: %d)\n", BOOL_FALSE, BOOL_TRUE, gpConfiguration.bAddDBMetadata);
+    fprintf(pStream, "  -C, --card-number INTEGER               Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones\n");
+    fprintf(pStream, "  -d, --device-name STRING                RME device name (case sensitive, default: '%s'); option --list-device-names prints the supported ones\n", DEFAULT_DEVICE_NAME);
+    fprintf(pStream, "  -D, --device-id INTEGER                 RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones\n");
+    fprintf(pStream, "      --exit-codes                        Print the exit codes\n");
+    fprintf(pStream, "  -h, --help                              Print this help\n");
+    fprintf(pStream, "  -i, --initialize-state-from-device 0|1  Read the initial state and volume of each output from the device (%d=do not read, %d=read, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_INITIALIZE_STATE_FROM_DEVICE);
+    fprintf(pStream, "      --license                           Print the license\n");
+    fprintf(pStream, "  -k, --line12-switch 0|1                 Initial state for line output 1/2 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_LINE12_STARTUP_SWITCH_VALUE);
+    fprintf(pStream, "  -K, --line12-volume INTEGER             Initial raw volume for line output 1/2 (in [0, 100], default: %d)\n", DEFAULT_LINE12_STARTUP_VOLUME_VALUE);
+    fprintf(pStream, "  -l, --line12-min-db DB                  Minimum dB value for line output 1/2, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_LINE12_VOLUME_MIN_DB);
+    fprintf(pStream, "  -L, --line12-max-db DB                  Maximum dB value for line output 1/2, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_LINE12_VOLUME_MAX_DB);
+    fprintf(pStream, "      --list-cards                        List all ALSA cards and exit\n");
+    fprintf(pStream, "      --list-device-ids                   List all supported device IDs and exit\n");
+    fprintf(pStream, "      --list-device-names                 List all supported device names and exit\n");
+    fprintf(pStream, "      --list-midi-devices                 List all MIDI devices and exit\n");
+    fprintf(pStream, "  -M, --midi-device STRING                Use the specified MIDI device: 'autodetect' (default) or 'hw:X[,Y[,Z]]'; option --list-midi-devices prints the detected ones\n");
+    fprintf(pStream, "      --no-line12                         Do not install controls for line output 1/2\n");
+    fprintf(pStream, "      --no-lock-card                      Do not lock the ALSA card, allowing more than one instance to run on it\n");
+    fprintf(pStream, "      --no-phones34                       Do not install controls for phones output 3/4\n");
+    fprintf(pStream, "      --no-uninstall-on-exit              Do not uninstall ALSA user-defined control elements when the program exits\n");
+    fprintf(pStream, "  -o, --phones34-switch 0|1               Initial state for phones output 3/4 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_PHONES34_STARTUP_SWITCH_VALUE);
+    fprintf(pStream, "  -O, --phones34-volume INTEGER           Initial raw volume for phones output 3/4 (in [0, 100], default: %d)\n", DEFAULT_PHONES34_STARTUP_VOLUME_VALUE);
+    fprintf(pStream, "  -p, --phones34-min-db DB                Minimum dB value for phones output 3/4, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MIN_DB);
+    fprintf(pStream, "  -P, --phones34-max-db DB                Maximum dB value for phones output 3/4, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MAX_DB);
+    fprintf(pStream, "  -r, --resend-read-state 0|1             Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (%d=do not resend, %d=resend, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_RESEND_READ_STATE);
+    fprintf(pStream, "  -s, --synchronize-state 0|1             Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNCHRONIZE_STATE);
+    fprintf(pStream, "      --uninstall                         Uninstall ALSA user-defined control elements and exit\n");
+    fprintf(pStream, "  -v, --verbose                           Enable verbose output\n");
+    fprintf(pStream, "  -V, --version                           Print the name and version of this program and exit\n");
     fprintf(pStream, "\n");
     fprintf(pStream, "Examples:\n");
     fprintf(pStream, "  %s --list-cards\n", sProgramName);
@@ -3485,7 +3484,6 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  %s --uninstall\n", sProgramName);
     fprintf(pStream, "  %s --verbose --device-name \"%s\"\n", sProgramName, DEVICE_NAME_RME_ADI2_DAC);
     fprintf(pStream, "  %s --card-number 1 --device-id 0x%02X --line12-min-db -25.0 --line12-max-db 0.0 --line12-volume 70 --line12-switch 1 --no-phones34\n", sProgramName, RME_DEVICE_FAMILY_ADI24_PRO);
-    fprintf(pStream, "  %s --get-initial-volume-from-device 1 --synchronize-state 1\n", sProgramName);
 }
 
 static void print_exit_codes(void) {
@@ -3615,37 +3613,37 @@ static int parse_fixed_size_string_option(
 static int parse_args(int argc, char *argv[]) {
     struct option long_opts[] = {
         /* keep sorted by long option name; use {0,0,0,0} sentinel to end */
-        {"add-db-metadata",      required_argument, 0, 'a'},
-        {"card-number",          required_argument, 0, 'C'},
-        {"device-id",            required_argument, 0, 'D'},
-        {"device-name",          required_argument, 0, 'd'},
-        {"exit-codes",           no_argument,       0, 'E'},    /* the short form is not public */
-        {"get-initial-volume-from-device", required_argument, 0, 'g'},
-        {"help",                 no_argument,       0, 'h'},
-        {"license",              no_argument,       0, 'R'},
-        {"line12-max-db",        required_argument, 0, 'L'},
-        {"line12-min-db",        required_argument, 0, 'l'},
-        {"line12-switch",        required_argument, 0, 'k'},
-        {"line12-volume",        required_argument, 0, 'K'},
-        {"list-cards",           no_argument,       0, 'X'},    /* the short form is not public */
-        {"list-device-ids",      no_argument,       0, 'Y'},    /* the short form is not public */
-        {"list-device-names",    no_argument,       0, 'Z'},    /* the short form is not public */
-        {"list-midi-devices",    no_argument,       0, 'Q'},    /* the short form is not public */
-        {"midi-device",          required_argument, 0, 'M'},
-        {"no-line12",            no_argument,       0, 'S'},    /* the short form is not public */
-        {"no-lock-card",         no_argument,       0, 'N'},    /* the short form is not public */
-        {"no-phones34",          no_argument,       0, 'T'},    /* the short form is not public */
-        {"no-uninstall-on-exit", no_argument,       0, 'U'},    /* the short form is not public */
-        {"phones34-max-db",      required_argument, 0, 'P'},
-        {"phones34-min-db",      required_argument, 0, 'p'},
-        {"phones34-switch",      required_argument, 0, 'o'},
-        {"phones34-volume",      required_argument, 0, 'O'},
-        {"resend-read-state",    required_argument, 0, 'r'},
-        {"synchronize-state",    required_argument, 0, 's'},
-        {"uninstall",            no_argument,       0, 'u'},    /* the short form is not public */
-        {"verbose",              no_argument,       0, 'v'},
-        {"version",              no_argument,       0, 'V'},
-        {0,                      0,                 0,  0 }
+        {"add-db-metadata",              required_argument, 0, 'a'},
+        {"card-number",                  required_argument, 0, 'C'},
+        {"device-id",                    required_argument, 0, 'D'},
+        {"device-name",                  required_argument, 0, 'd'},
+        {"exit-codes",                   no_argument,       0, 'E'},    /* the short form is not public */
+        {"help",                         no_argument,       0, 'h'},
+        {"initialize-state-from-device", required_argument, 0, 'i'},
+        {"license",                      no_argument,       0, 'R'},
+        {"line12-max-db",                required_argument, 0, 'L'},
+        {"line12-min-db",                required_argument, 0, 'l'},
+        {"line12-switch",                required_argument, 0, 'k'},
+        {"line12-volume",                required_argument, 0, 'K'},
+        {"list-cards",                   no_argument,       0, 'X'},    /* the short form is not public */
+        {"list-device-ids",              no_argument,       0, 'Y'},    /* the short form is not public */
+        {"list-device-names",            no_argument,       0, 'Z'},    /* the short form is not public */
+        {"list-midi-devices",            no_argument,       0, 'Q'},    /* the short form is not public */
+        {"midi-device",                  required_argument, 0, 'M'},
+        {"no-line12",                    no_argument,       0, 'S'},    /* the short form is not public */
+        {"no-lock-card",                 no_argument,       0, 'N'},    /* the short form is not public */
+        {"no-phones34",                  no_argument,       0, 'T'},    /* the short form is not public */
+        {"no-uninstall-on-exit",         no_argument,       0, 'U'},    /* the short form is not public */
+        {"phones34-max-db",              required_argument, 0, 'P'},
+        {"phones34-min-db",              required_argument, 0, 'p'},
+        {"phones34-switch",              required_argument, 0, 'o'},
+        {"phones34-volume",              required_argument, 0, 'O'},
+        {"resend-read-state",            required_argument, 0, 'r'},
+        {"synchronize-state",            required_argument, 0, 's'},
+        {"uninstall",                    no_argument,       0, 'u'},    /* the short form is not public */
+        {"verbose",                      no_argument,       0, 'v'},
+        {"version",                      no_argument,       0, 'V'},
+        {0,                              0,                 0,  0 }
     };
 
     int opt = 0;
@@ -3654,7 +3652,7 @@ static int parse_args(int argc, char *argv[]) {
         (opt = getopt_long(
             argc,
             argv,
-            "a:C:d:D:Eg:hk:K:l:L:M:No:O:p:P:Qr:Rs:STuUvVXYZ",
+            "a:C:d:D:Ehi:k:K:l:L:M:No:O:p:P:Qr:Rs:STuUvVXYZ",
             long_opts,
             NULL
         )) != -1
@@ -3692,15 +3690,15 @@ static int parse_args(int argc, char *argv[]) {
             case 'E':
                 gpConfiguration.bPrintExitCodes = BOOL_TRUE;
                 break;
-            case 'g':
+            case 'h':
+                gpConfiguration.bPrintUsage = BOOL_TRUE;
+                break;
+            case 'i':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--get-initial-volume-from-device", optarg, 10, BOOL_FALSE, &(gpConfiguration.bGetInitialVolumeFromDevice)
+                    "--initialize-state-from-device", optarg, 10, BOOL_FALSE, &(gpConfiguration.bInitializeStateFromDevice)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
-                break;
-            case 'h':
-                gpConfiguration.bPrintUsage = BOOL_TRUE;
                 break;
             case 'k':
                 if (BOOL_IS_FALSE(parse_integer_option(
@@ -4064,7 +4062,7 @@ int main(int argc, char *argv[]) {
      * NOTE: this is done before creating the control elements,
      *       so that they are created with their final values. */
     if (
-        BOOL_IS_TRUE(gpConfiguration.bGetInitialVolumeFromDevice) ||
+        BOOL_IS_TRUE(gpConfiguration.bInitializeStateFromDevice) ||
         BOOL_IS_TRUE(gpConfiguration.bSynchronizeState)
     ) {
         init_device_state_reader(
@@ -4084,7 +4082,7 @@ int main(int argc, char *argv[]) {
         if (
             ERR_CODE_IS_OK(iRet) &&
             BOOL_IS_TRUE(gbServiceIsRunning) &&
-            BOOL_IS_TRUE(gpConfiguration.bGetInitialVolumeFromDevice)
+            BOOL_IS_TRUE(gpConfiguration.bInitializeStateFromDevice)
         ) {
             iRet = get_initial_state_from_device(
                 midi,
@@ -4118,7 +4116,7 @@ int main(int argc, char *argv[]) {
             ctl,
             gpConfiguration.iDeviceID,
             pOutputParameters[i],
-            BOOL_IS_TRUE(gpConfiguration.bGetInitialVolumeFromDevice)
+            BOOL_IS_TRUE(gpConfiguration.bInitializeStateFromDevice)
                 ? get_device_output_state(
                     &stDeviceStateReader,
                     pOutputParameters[i]->chRMEOutput

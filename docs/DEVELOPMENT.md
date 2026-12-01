@@ -332,7 +332,7 @@ the execution terminates with an error.
 > to override this autodetection mechanism, please refer to the
 > [Usage](USAGE.md) document.
 
-If `--get-initial-volume-from-device 1` or `--synchronize-state 1` is specified,
+If `--initialize-state-from-device 1` or `--synchronize-state 1` is specified,
 the MIDI device is opened a second time, for reading only.
 The MIDI input can only be used by one program at a time:
 if it is in use, the execution terminates with an error.
@@ -342,7 +342,7 @@ even when no program is reading them:
 whatever it queued before the MIDI input was opened is stale,
 and it is discarded.
 
-If `--get-initial-volume-from-device 1` is specified,
+If `--initialize-state-from-device 1` is specified,
 the program requests all the settings of the device at this point,
 and it waits, for at most 2 seconds, until the device has reported
 the volume and the mute state of each controlled output.
@@ -445,7 +445,7 @@ The initial mute/unmute state and volume value can be set using options:
 - `--phones34-switch` (default: `1 == unmuted`),
 - `--phones34-volume` (default: `50` == 50%).
 
-If `--get-initial-volume-from-device 1` is specified,
+If `--initialize-state-from-device 1` is specified,
 the initial mute/unmute state and volume value are those
 reported by the RME ADI-2 device, which are not sent to it,
 and the four options above are only used for the values
@@ -463,6 +463,6 @@ document for a more detailed discussion and examples of these options.
 > the ALSA controls will not be updated accordingly.
 >
 > The opposite direction is enabled by the options
-> `--get-initial-volume-from-device 1` and `--synchronize-state 1`,
+> `--initialize-state-from-device 1` and `--synchronize-state 1`,
 > as described above.
 

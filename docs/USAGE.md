@@ -10,37 +10,36 @@ Usage: /alsa-rme-adi2-volume-control [options]
 Creates ALSA mute and volume controls for RME ADI-2 devices.
 
 Options:
-  -a, --add-db-metadata INTEGER   Add dB metadata to the volume controls, so that mixers can display dB values (0=do not add, 1=add, default: 0)
-  -C, --card-number INTEGER       Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones
-  -d, --device-name STRING        RME device name (case sensitive, default: 'autodetect'); option --list-device-names prints the supported ones
-  -D, --device-id INTEGER         RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones
-      --exit-codes                Print the exit codes
-  -g, --get-initial-volume-from-device INTEGER
-                                  Read the initial state and volume of each output from the device, instead of using --line12-switch, --line12-volume, --phones34-switch, and --phones34-volume (0=do not read, 1=read, default: 0)
-  -h, --help                      Print this help
-      --license                   Print the license
-  -k, --line12-switch INTEGER     Initial state for line output 1/2 (0=muted, 1=unmuted, default: 1)
-  -K, --line12-volume INTEGER     Initial raw volume for line output 1/2 (in [0, 100], default: 50)
-  -l, --line12-min-db DB          Minimum dB value for line output 1/2, corresponding to 0% volume (in [-93.8, 6.0], default: -60.0 dB)
-  -L, --line12-max-db DB          Maximum dB value for line output 1/2, corresponding to 100% volume (in [-93.8, 6.0], default: -10.0 dB)
-      --list-cards                List all ALSA cards and exit
-      --list-device-ids           List all supported device IDs and exit
-      --list-device-names         List all supported device names and exit
-      --list-midi-devices         List all MIDI devices and exit
-  -M, --midi-device STRING        Use the specified MIDI device: 'autodetect' (default) or 'hw:X[,Y[,Z]]'; option --list-midi-devices prints the detected ones
-      --no-line12                 Do not install controls for line output 1/2
-      --no-lock-card              If specified, do not lock the ALSA card, allowing more than one instance to run on it
-      --no-phones34               Do not install controls for phones output 3/4
-      --no-uninstall-on-exit      If specified, do not uninstall ALSA user-defined control elements when the program exits
-  -o, --phones34-switch INTEGER   Initial state for phones output 3/4 (0=muted, 1=unmuted, default: 1)
-  -O, --phones34-volume INTEGER   Initial raw volume for phones output 3/4 (in [0, 100], default: 50)
-  -p, --phones34-min-db DB        Minimum dB value for phones output 3/4, corresponding to 0% volume (in [-93.8, 6.0], default: -90.0 dB)
-  -P, --phones34-max-db DB        Maximum dB value for phones output 3/4, corresponding to 100% volume (in [-93.8, 6.0], default: -40.0 dB)
-  -r, --resend-read-state INTEGER Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (0=do not resend, 1=resend, default: 0)
-  -s, --synchronize-state INTEGER Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (0=do not sync, 1=sync, default: 0)
-      --uninstall                 Uninstall ALSA user-defined control elements and exit
-  -v, --verbose                   Enable verbose output
-  -V, --version                   Print the name and version of this program and exit
+  -a, --add-db-metadata 0|1               Add dB metadata to the volume controls, so that mixers can display dB values (0=do not add, 1=add, default: 0)
+  -C, --card-number INTEGER               Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones
+  -d, --device-name STRING                RME device name (case sensitive, default: 'autodetect'); option --list-device-names prints the supported ones
+  -D, --device-id INTEGER                 RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones
+      --exit-codes                        Print the exit codes
+  -h, --help                              Print this help
+  -i, --initialize-state-from-device 0|1  Read the initial state and volume of each output from the device (0=do not read, 1=read, default: 0)
+      --license                           Print the license
+  -k, --line12-switch 0|1                 Initial state for line output 1/2 (0=muted, 1=unmuted, default: 1)
+  -K, --line12-volume INTEGER             Initial raw volume for line output 1/2 (in [0, 100], default: 50)
+  -l, --line12-min-db DB                  Minimum dB value for line output 1/2, corresponding to 0% volume (in [-93.8, 6.0], default: -60.0 dB)
+  -L, --line12-max-db DB                  Maximum dB value for line output 1/2, corresponding to 100% volume (in [-93.8, 6.0], default: -10.0 dB)
+      --list-cards                        List all ALSA cards and exit
+      --list-device-ids                   List all supported device IDs and exit
+      --list-device-names                 List all supported device names and exit
+      --list-midi-devices                 List all MIDI devices and exit
+  -M, --midi-device STRING                Use the specified MIDI device: 'autodetect' (default) or 'hw:X[,Y[,Z]]'; option --list-midi-devices prints the detected ones
+      --no-line12                         Do not install controls for line output 1/2
+      --no-lock-card                      Do not lock the ALSA card, allowing more than one instance to run on it
+      --no-phones34                       Do not install controls for phones output 3/4
+      --no-uninstall-on-exit              Do not uninstall ALSA user-defined control elements when the program exits
+  -o, --phones34-switch 0|1               Initial state for phones output 3/4 (0=muted, 1=unmuted, default: 1)
+  -O, --phones34-volume INTEGER           Initial raw volume for phones output 3/4 (in [0, 100], default: 50)
+  -p, --phones34-min-db DB                Minimum dB value for phones output 3/4, corresponding to 0% volume (in [-93.8, 6.0], default: -90.0 dB)
+  -P, --phones34-max-db DB                Maximum dB value for phones output 3/4, corresponding to 100% volume (in [-93.8, 6.0], default: -40.0 dB)
+  -r, --resend-read-state 0|1             Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (0=do not resend, 1=resend, default: 0)
+  -s, --synchronize-state 0|1             Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (0=do not sync, 1=sync, default: 0)
+      --uninstall                         Uninstall ALSA user-defined control elements and exit
+  -v, --verbose                           Enable verbose output
+  -V, --version                           Print the name and version of this program and exit
 
 Examples:
   alsa-rme-adi2-volume-control --list-cards
@@ -48,7 +47,6 @@ Examples:
   alsa-rme-adi2-volume-control --uninstall
   alsa-rme-adi2-volume-control --verbose --device-name "ADI-2 DAC"
   alsa-rme-adi2-volume-control --card-number 1 --device-id 0x73 --line12-min-db -25.0 --line12-max-db 0.0 --line12-volume 70 --line12-switch 1 --no-phones34
-  alsa-rme-adi2-volume-control --get-initial-volume-from-device 1 --synchronize-state 1
 ```
 
 ## How To ...
@@ -303,7 +301,7 @@ if the provided values are invalid
 
 > [!NOTE]
 > If the initial state and volume are read from the device
-> (`--get-initial-volume-from-device 1`, see the next section),
+> (`--initialize-state-from-device 1`, see the next section),
 > these four options are only used as fallbacks,
 > for the values that the device does not report.
 
@@ -314,10 +312,10 @@ the initial state and volume described in the previous section,
 overwriting whatever was set on the device.
 
 To start from the current state and volume of the device instead,
-specify the option `-g 1` / `--get-initial-volume-from-device 1`:
+specify the option `-i 1` / `--initialize-state-from-device 1`:
 
 ```bash
-alsa-rme-adi2-volume-control --get-initial-volume-from-device 1
+alsa-rme-adi2-volume-control --initialize-state-from-device 1
 [INFO] Using device ID '0x73'
 [INFO] Using ALSA card '1'
 [INFO] Using MIDI device 'hw:1,0,0'
@@ -368,11 +366,11 @@ alsa-rme-adi2-volume-control --synchronize-state 1
 [INFO] GET mute off on line12
 ```
 
-The option can be combined with `--get-initial-volume-from-device 1`,
+The option can be combined with `--initialize-state-from-device 1`,
 so that the ALSA controls follow the device from the very start:
 
 ```bash
-alsa-rme-adi2-volume-control --get-initial-volume-from-device 1 --synchronize-state 1
+alsa-rme-adi2-volume-control --initialize-state-from-device 1 --synchronize-state 1
 ```
 
 Notes:
@@ -393,7 +391,7 @@ Notes:
   until the next change on either side.
 
 > [!WARNING]
-> With `--get-initial-volume-from-device 1` or `--synchronize-state 1`
+> With `--initialize-state-from-device 1` or `--synchronize-state 1`
 > the service reads from the MIDI device,
 > but the MIDI input of the device can only be used by one program at a time.
 >
@@ -429,7 +427,7 @@ alsa-rme-adi2-volume-control --synchronize-state 1 --resend-read-state 1
 
 Note:
 
-- the option has no effect, unless `--get-initial-volume-from-device 1`
+- the option has no effect, unless `--initialize-state-from-device 1`
   or `--synchronize-state 1` is specified too;
 - the option suits best volume ranges of at most 50 dB
   (like the default ones), where two consecutive ALSA values are
