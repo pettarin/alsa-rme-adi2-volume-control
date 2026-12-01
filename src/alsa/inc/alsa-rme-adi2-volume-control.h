@@ -174,7 +174,7 @@
 #define DEFAULT_PRINT_USAGE                         BOOL_FALSE
 #define DEFAULT_PRINT_VERSION                       BOOL_FALSE
 #define DEFAULT_RESEND_READ_STATE                   BOOL_FALSE
-#define DEFAULT_SYNC_STATE                          BOOL_FALSE
+#define DEFAULT_SYNCHRONIZE_STATE                   BOOL_FALSE
 #define DEFAULT_UNINSTALL                           BOOL_FALSE
 #define DEFAULT_UNINSTALL_ON_EXIT                   BOOL_TRUE
 #define DEFAULT_VERBOSE_LOG                         BOOL_FALSE

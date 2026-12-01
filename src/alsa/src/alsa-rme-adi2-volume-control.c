@@ -131,7 +131,7 @@ typedef struct {
     int bPrintUsage;                                        /* true to print the usage and exit */
     int bPrintVersion;                                      /* true to print the version and exit */
     int bResendReadState;                                   /* true to send the volume read from the device back to it */
-    int bSyncState;                                         /* true to reflect the changes made on the device in the ALSA controls */
+    int bSynchronizeState;                                  /* true to reflect the changes made on the device in the ALSA controls */
     int bUninstall;                                         /* true to uninstall the control elements and exit */
     int bUninstallOnExit;                                   /* true to uninstall the control elements when the program exits */
     int bVerboseLog;                                        /* true to enable the verbose log */
@@ -198,7 +198,7 @@ static ServiceConfiguration gpConfiguration = {
     .bPrintUsage = DEFAULT_PRINT_USAGE,
     .bPrintVersion = DEFAULT_PRINT_VERSION,
     .bResendReadState = DEFAULT_RESEND_READ_STATE,
-    .bSyncState = DEFAULT_SYNC_STATE,
+    .bSynchronizeState = DEFAULT_SYNCHRONIZE_STATE,
     .bUninstall = DEFAULT_UNINSTALL,
     .bUninstallOnExit = DEFAULT_UNINSTALL_ON_EXIT,
     .bVerboseLog = DEFAULT_VERBOSE_LOG
@@ -3283,7 +3283,7 @@ static int validate_boolean_options(void) {
         {"--add-db-metadata", gpConfiguration.bAddDBMetadata},
         {"--get-initial-volume-from-device", gpConfiguration.bGetInitialVolumeFromDevice},
         {"--resend-read-state", gpConfiguration.bResendReadState},
-        {"--synchronize-state", gpConfiguration.bSyncState},
+        {"--synchronize-state", gpConfiguration.bSynchronizeState},
     };
     size_t cCount = sizeof(pstPairs) / sizeof(pstPairs[0]);
 
@@ -3474,7 +3474,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  -p, --phones34-min-db DB        Minimum dB value for phones output 3/4, corresponding to 0%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MIN_DB);
     fprintf(pStream, "  -P, --phones34-max-db DB        Maximum dB value for phones output 3/4, corresponding to 100%% volume (in [%0.1f, %0.1f], default: %.1f dB)\n", RME_VALUE_VOLUME_MIN_DB, RME_VALUE_VOLUME_MAX_DB, DEFAULT_PHONES34_VOLUME_MAX_DB);
     fprintf(pStream, "  -r, --resend-read-state INTEGER Send the volume read from the device back to it, rounded to the ALSA volume and limited to the min/max dB values (%d=do not resend, %d=resend, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_RESEND_READ_STATE);
-    fprintf(pStream, "  -s, --synchronize-state INTEGER Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNC_STATE);
+    fprintf(pStream, "  -s, --synchronize-state INTEGER Reflect the state and volume changes made on the device (e.g., with its knob or remote) in the ALSA controls (%d=do not sync, %d=sync, default: %d)\n", BOOL_FALSE, BOOL_TRUE, DEFAULT_SYNCHRONIZE_STATE);
     fprintf(pStream, "      --uninstall                 Uninstall ALSA user-defined control elements and exit\n");
     fprintf(pStream, "  -v, --verbose                   Enable verbose output\n");
     fprintf(pStream, "  -V, --version                   Print the name and version of this program and exit\n");
@@ -3783,7 +3783,7 @@ static int parse_args(int argc, char *argv[]) {
                 break;
             case 's':
                 if (BOOL_IS_FALSE(parse_integer_option(
-                    "--synchronize-state", optarg, 10, BOOL_FALSE, &(gpConfiguration.bSyncState)
+                    "--synchronize-state", optarg, 10, BOOL_FALSE, &(gpConfiguration.bSynchronizeState)
                 ))) {
                     return ERR_ERROR_INVALID_ARGUMENT;
                 }
@@ -4065,7 +4065,7 @@ int main(int argc, char *argv[]) {
      *       so that they are created with their final values. */
     if (
         BOOL_IS_TRUE(gpConfiguration.bGetInitialVolumeFromDevice) ||
-        BOOL_IS_TRUE(gpConfiguration.bSyncState)
+        BOOL_IS_TRUE(gpConfiguration.bSynchronizeState)
     ) {
         init_device_state_reader(
             &stDeviceStateReader,
@@ -4105,7 +4105,7 @@ int main(int argc, char *argv[]) {
             goto cleanup;
         }
 
-        if (BOOL_IS_FALSE(gpConfiguration.bSyncState)) {
+        if (BOOL_IS_FALSE(gpConfiguration.bSynchronizeState)) {
             /* the MIDI input is no longer needed: close it;
              * the state read from the device stays valid */
             close_device_state_reader(&stDeviceStateReader);
@@ -4143,7 +4143,7 @@ int main(int argc, char *argv[]) {
     iRet = monitor_loop(
         ctl,
         midi,
-        BOOL_IS_TRUE(gpConfiguration.bSyncState) ? &stDeviceStateReader : NULL,
+        BOOL_IS_TRUE(gpConfiguration.bSynchronizeState) ? &stDeviceStateReader : NULL,
         pOutputControls,
         cOutputControls
     );
