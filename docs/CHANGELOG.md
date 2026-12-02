@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Device to ALSA synchronization of state, enabled by default
+  (hence achieving bidirectional ALSA<->device synchronization)
 - Command line option `-b / --bound-device-volume`
 - Command line option `-e / --enforce-alsa-volume`
 - Command line option `-i / --initialize-state-from-device`
@@ -19,8 +21,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- The initial mute and volume state is read from the device;
-  the explicit options `--line12-switch`, `--line12-volume`,
+- The initial mute and volume state is read from the device by default,
+  with the explicit options `--line12-switch`, `--line12-volume`,
   `--phones34-switch`, `--phones34-volume` are only used as fallback
 
 ### Removed
