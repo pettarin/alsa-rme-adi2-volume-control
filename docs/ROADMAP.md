@@ -6,7 +6,7 @@ Rough plan, broken down by milestone:
 
 - Initial version
 
-## v2.0.0
+## v2.0.0 - Released
 
 - Support bidirectional communication with the RME ADI-2 device,
   that is, reflecting changes from the device
