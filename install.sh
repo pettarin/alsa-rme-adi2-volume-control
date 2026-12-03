@@ -190,7 +190,7 @@ echo "[INFO] Version:         '$VERSION'"
 if [[ $FROM_SOURCE -ne 1 ]]; then
     if command -v curl &>/dev/null; then
         DOWNLOADER="curl"
-        DOWNLOADER_COMMAND_LINE="curl -s -o"
+        DOWNLOADER_COMMAND_LINE="curl -f -s -o"
     elif command -v wget &>/dev/null; then
         DOWNLOADER="wget"
         DOWNLOADER_COMMAND_LINE="wget -q -O"
@@ -294,8 +294,32 @@ else
 
     echo "[INFO] Downloading pre-built service executable ..."
     echo "[INFO] Pre-built service executable URL: '$SERVICE_EXECUTABLE_SOURCE_URL'"
-    eval "$DOWNLOADER_COMMAND_LINE '$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH' '$SERVICE_EXECUTABLE_SOURCE_URL'"
+
+    # download to a temporary file, so that nothing is installed
+    # unless the downloaded file is actually an executable
+    SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH="$(mktemp)"
+    if ! eval "$DOWNLOADER_COMMAND_LINE '$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH' '$SERVICE_EXECUTABLE_SOURCE_URL'"; then
+        rm -f "$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH"
+        echo "[ERRO] Unable to download '$SERVICE_EXECUTABLE_SOURCE_URL'."
+        echo "[ERRO] Please check that version '$VERSION' exists and that it has a pre-built executable for architecture '$ARCHITECTURE'."
+        exit 3
+    fi
+
+    # an executable is an ELF file, which starts with the bytes 0x7F 'E' 'L' 'F';
+    # anything else (e.g., an HTML page with an error message) is rejected
+    if [[ "$(head -c 4 "$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH" | od -A n -t x1 | tr -d ' \n')" != "7f454c46" ]]; then
+        rm -f "$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH"
+        echo "[ERRO] The file downloaded from '$SERVICE_EXECUTABLE_SOURCE_URL' is not an executable."
+        echo "[ERRO] Please check that version '$VERSION' exists and that it has a pre-built executable for architecture '$ARCHITECTURE'."
+        exit 3
+    fi
     echo "[INFO] Downloading pre-built service executable ... done"
+
+    echo "[INFO] Installing service executable ..."
+    mv "$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH" "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
+    chown root:root "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
+    chmod 755 "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
+    echo "[INFO] Installing service executable ... done"
 fi
 
 # Make sure the service executable has the execution permission
