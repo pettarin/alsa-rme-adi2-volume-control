@@ -8,7 +8,25 @@ All notable changes to this project will be documented in this file.
 > and this project adheres to
 > [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [3.0.0] - To be released
+## [3.0.0] - 2026-12-03
+
+### Added
+
+- Uninstall script `uninstall.sh`
+- Option `--use-alternate-repository` and `--version` to the install script
+- Helper scripts `res/generate_all_packages.sh` and `res/generate_package.sh`
+  (with `res/package_template/` as template)
+- Packages to all existing GitHub releases
+- Special architectures `volumio_amd64` and `volumio_armhf`
+  for Volumio OS users
+
+### Changed
+
+- Improved CMake script
+- The installer script fetches a released package and extracts the service
+  executable from it
+- The installer script no longer relies on the systemd unit and udev rule files
+  and instead it writes them directly
 
 
 ## [2.0.0] - 2026-12-02

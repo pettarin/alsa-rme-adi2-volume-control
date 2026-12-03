@@ -13,10 +13,13 @@ Rough plan, broken down by milestone:
   to the ALSA user-defined control elements
 - Support "do not change volume at startup" option
 
-## v3.0.0
+## v3.0.0 - Released
 
 - Improve CMake build machinery
-- Automate building on different machines, possibly on GitHub
 - Define the packaging for a release, change the install.sh script to use it
   instead of relying on a (remote, fetch-able) git clone of the repository
+
+## v4.0.0
+
+- Automate building on different machines, possibly on GitHub
 

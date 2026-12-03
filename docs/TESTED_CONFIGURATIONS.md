@@ -5,6 +5,11 @@ that have been tested working (or not):
 
 | RME ADI-2 Device | Architecture (2) | OS              | OS Version          | ALSA Version (3)        | Service Version (4) | Working? (1)       | Date       | Tester     | Notes                |
 | ---------------- | ---------------- | --------------- | ------------------- | ----------------------- | ------------------- | ------------------ | ---------- | ---------- | -------------------- |
+| ADI-2/4 Pro SE   | `aarch64`        | Raspberry Pi OS | `trixie 2026-10-06` | `k6.18.60+rpt-rpi-2712` | `3.0.0`             | :white_check_mark: | 2026-12-03 | `pettarin` | Raspberry Pi 5       |
+| ADI-2/4 Pro SE   | `aarch64` (5)    | Volumio OS      | `4.258`             | `k6.12.75-v8+`          | `3.0.0`             | :white_check_mark: | 2026-12-03 | `pettarin` | Raspberry Pi 5       |
+| ADI-2/4 Pro SE   | `armhf`   (5)    | Volumio OS      | `4.239`             | `k6.12.75-v7+`          | `3.0.0`             | :white_check_mark: | 2026-12-03 | `pettarin` | Raspberry Pi 3B+     |
+| ADI-2/4 Pro SE   | `x86_64`         | Debian          | `testing`           | `k6.1.0-3-amd64`        | `3.0.0`             | :white_check_mark: | 2026-12-03 | `pettarin` | Lenovo ThinkPad X260 |
+| ADI-2/4 Pro SE   | `x86_64`         | Volumio OS      | `4.258`             | `k6.12.57-volumio`      | `3.0.0`             | :white_check_mark: | 2026-12-03 | `pettarin` | VM in Proxmox VE     |
 | ADI-2/4 Pro SE   | `aarch64`        | Raspberry Pi OS | `trixie 2026-10-06` | `k6.18.60+rpt-rpi-2712` | `2.0.0`             | :white_check_mark: | 2026-12-02 | `pettarin` | Raspberry Pi 5       |
 | ADI-2/4 Pro SE   | `aarch64` (5)    | Volumio OS      | `4.258`             | `k6.12.75-v8+`          | `2.0.0`             | :white_check_mark: | 2026-12-02 | `pettarin` | Raspberry Pi 5       |
 | ADI-2/4 Pro SE   | `armhf`   (5)    | Volumio OS      | `4.239`             | `k6.12.75-v7+`          | `2.0.0`             | :white_check_mark: | 2026-12-02 | `pettarin` | Raspberry Pi 3B+     |
