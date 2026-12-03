@@ -24,8 +24,8 @@
 #endif
 
 /* Program version */
-#define PROGRAM_VERSION                             "2.0.0"
-#define PROGRAM_BUILD_DATE                          "2026-12-02"
+#define PROGRAM_VERSION                             "2.0.1"
+#define PROGRAM_BUILD_DATE                          "2026-12-03"
 
 /* Boolean values */
 #define BOOL_FALSE                                  0
