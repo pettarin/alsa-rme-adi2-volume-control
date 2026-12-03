@@ -37,13 +37,9 @@ SERVICE_UDEV_RULES_FILE_NAME="99-$SERVICE_NAME.rules"
 # Absolute source paths
 # (they depend on the structure of the source repository)
 SERVICE_EXECUTABLE_SOURCE_FILE_PATH="$PROJECT_DIRECTORY_PATH/src/alsa/bin/$SERVICE_EXECUTABLE_FILE_NAME"
-SERVICE_SYSTEMD_UNIT_SOURCE_FILE_PATH="$PROJECT_DIRECTORY_PATH/src/systemd/$SERVICE_SYSTEMD_UNIT_FILE_NAME"
-SERVICE_UDEV_RULES_SOURCE_FILE_PATH="$PROJECT_DIRECTORY_PATH/src/udev/$SERVICE_UDEV_RULES_FILE_NAME"
 
-# Absolute URLs of the files to be downloaded
+# Absolute URL of the pre-built executable to be downloaded
 SERVICE_EXECUTABLE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/$ARCHITECTURE/$SERVICE_EXECUTABLE_FILE_NAME"
-SERVICE_SYSTEMD_UNIT_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/repo/$SERVICE_NAME/src/systemd/$SERVICE_SYSTEMD_UNIT_FILE_NAME"
-SERVICE_UDEV_RULES_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/repo/$SERVICE_NAME/src/udev/$SERVICE_UDEV_RULES_FILE_NAME"
 
 # Absolute destination paths
 # (they do NOT depend on the structure of the source repository)
@@ -290,20 +286,41 @@ chmod +x "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
 
 if [[ $INSTALL_SYSTEMD -eq 1 ]]; then
     echo "[INFO] Installing systemd service ..."
-    if [[ $FROM_SOURCE -eq 1 ]]; then
-        cp "$SERVICE_SYSTEMD_UNIT_SOURCE_FILE_PATH" "$SERVICE_SYSTEMD_UNIT_DESTINATION_FILE_PATH"
-    else
-        echo "[INFO] Systemd service URL: '$SERVICE_SYSTEMD_UNIT_SOURCE_URL'"
-        eval "$DOWNLOADER_COMMAND_LINE '$SERVICE_SYSTEMD_UNIT_DESTINATION_FILE_PATH' '$SERVICE_SYSTEMD_UNIT_SOURCE_URL'"
+
+    # command line of the service, with the additional run arguments, if any
+    SERVICE_COMMAND_LINE="$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
+    if [[ $RUN_ARGUMENTS != "" ]]; then
+        echo "[INFO] Appending additional run arguments: '$RUN_ARGUMENTS'"
+        SERVICE_COMMAND_LINE="$SERVICE_COMMAND_LINE $RUN_ARGUMENTS"
     fi
 
-    if [[ $RUN_ARGUMENTS != "" ]]; then
-        echo "[INFO] Injecting additional run arguments ..."
-        echo "[INFO] Run arguments: '$RUN_ARGUMENTS'"
-        export RUN_ARGUMENTS_EXPORTED="$RUN_ARGUMENTS"
-        sed -i -e "s/\(ExecStart=.*\)$/\1 $RUN_ARGUMENTS_EXPORTED/" "$SERVICE_SYSTEMD_UNIT_DESTINATION_FILE_PATH"
-        echo "[INFO] Injecting additional run arguments ... done"
-    fi
+    # generate the systemd unit file
+    # NOTE: keep in sync with src/systemd/$SERVICE_SYSTEMD_UNIT_FILE_NAME
+    cat > "$SERVICE_SYSTEMD_UNIT_DESTINATION_FILE_PATH" << EOF
+# This file is part of the $SERVICE_NAME project
+
+[Unit]
+Description=Service exposing ALSA mute/volume controls on an RME ADI-2 device via MIDI
+Documentation=https://github.com/pettarin/$SERVICE_NAME
+After=sound.target
+Before=mpd.service
+
+[Service]
+Type=simple
+ExecStart=$SERVICE_COMMAND_LINE
+Restart=on-failure
+RestartPreventExitStatus=159
+RestartSec=5
+
+# Security hardening
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target
+EOF
 
     systemctl daemon-reload
     systemctl enable "$SERVICE_NAME"
@@ -312,13 +329,24 @@ if [[ $INSTALL_SYSTEMD -eq 1 ]]; then
 fi
 
 if [[ $INSTALL_UDEV -eq 1 ]]; then
-echo "[INFO] Installing udev rules ..."
-    if [[ $FROM_SOURCE -eq 1 ]]; then
-        cp "$SERVICE_UDEV_RULES_SOURCE_FILE_PATH" "$SERVICE_UDEV_RULES_DESTINATION_FILE_PATH"
-    else
-        echo "[INFO] Udev rules URL: '$SERVICE_UDEV_RULES_SOURCE_URL'"
-        eval "$DOWNLOADER_COMMAND_LINE '$SERVICE_UDEV_RULES_DESTINATION_FILE_PATH' '$SERVICE_UDEV_RULES_SOURCE_URL'"
-    fi
+    echo "[INFO] Installing udev rules ..."
+
+    # generate the udev rules definition file
+    # NOTE: keep in sync with src/udev/$SERVICE_UDEV_RULES_FILE_NAME
+    cat > "$SERVICE_UDEV_RULES_DESTINATION_FILE_PATH" << EOF
+# This file is part of the $SERVICE_NAME project
+#
+# Restart the $SERVICE_NAME service
+# every time an RME ADI-2 device is connected,
+# ensuring the ALSA virtual mixer is ready to control it.
+#
+# Note that this also handles the case when the device
+# stays physically connected, but it is powered off and then on again.
+#
+# "2a39" is the USB Vendor ID for RME.
+
+ACTION=="add", SUBSYSTEM=="sound", ATTRS{idVendor}=="2a39", TAG+="systemd", RUN+="/bin/systemctl restart $SERVICE_SYSTEMD_UNIT_FILE_NAME"
+EOF
     udevadm control --reload-rules
     udevadm trigger
     echo "[INFO] Installing udev rules ... done"
