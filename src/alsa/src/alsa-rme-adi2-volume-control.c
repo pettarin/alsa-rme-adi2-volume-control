@@ -275,18 +275,17 @@ static void log_verbose(const char *fmt, ...) {
  *
  * cbDest must be the full size, in bytes, of the destination buffer.
  * If szSrc is longer than (cbDest - 1) bytes, it is truncated.
- *
- * NOTE: noinline is required because, when this function is inlined
- *       at -O2 or higher, GCC emits a false-positive
- *       -Wstringop-truncation warning, which breaks the build
- *       since warnings are treated as errors. */
-__attribute__((noinline))
+ */
 static void safe_strncpy(char *szDest, const char *szSrc, size_t cbDest) {
     if ((szDest == NULL) || (szSrc == NULL) || (cbDest == 0)) {
         return;
     }
-    strncpy(szDest, szSrc, cbDest - 1);
-    szDest[cbDest - 1] = '\0';
+    /* strnlen() + memcpy() instead of strncpy(), since truncation
+     * is intended here, and strncpy() makes GCC emit
+     * -Wstringop-truncation when this function is inlined */
+    size_t cbCopy = strnlen(szSrc, cbDest - 1);
+    memcpy(szDest, szSrc, cbCopy);
+    szDest[cbCopy] = '\0';
 }
 
 /* Find the first occurrence of needle in haystack,
