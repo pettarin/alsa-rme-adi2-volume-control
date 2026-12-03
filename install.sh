@@ -203,12 +203,14 @@ fi
 # and path of the pre-built executable inside the package
 #
 # The URL follows the structure of the GitHub releases:
-# - a given version:    .../releases/download/vVERSION/FILENAME
-# - "latest" or "devel": .../releases/latest/download/FILENAME
-#   (i.e., the packages of both are attached to the latest release)
+# - a given version: .../releases/download/vVERSION/FILENAME
+# - "latest":        .../releases/latest/download/FILENAME
+# - "devel":         .../releases/devel/download/FILENAME
+#   (the latter is not available on GitHub,
+#   but only on the alternate remote repository)
 SERVICE_PACKAGE_FILE_NAME="$SERVICE_NAME-$VERSION-$ARCHITECTURE.tar.bz2"
 if [[ $VERSION == "latest" ]] || [[ $VERSION == "devel" ]]; then
-    SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/latest/download/$SERVICE_PACKAGE_FILE_NAME"
+    SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/$VERSION/download/$SERVICE_PACKAGE_FILE_NAME"
 else
     SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/download/v$VERSION/$SERVICE_PACKAGE_FILE_NAME"
 fi
