@@ -12,8 +12,9 @@ SERVICE_NAME="alsa-rme-adi2-volume-control"
 # Remote repository which the released packages are downloaded from
 REMOTE_REPOSITORY_URL_PREFIX="https://github.com/pettarin/$SERVICE_NAME"
 
-# Alternate remote repository, with the same structure as the one above,
-# used if the --use-alternate-repository option is specified,
+# Alternate remote repository, holding all the released packages
+# in a single directory, used if the --use-alternate-repository
+# option is specified,
 # or if the "devel" version is requested with --version devel
 ALTERNATE_REMOTE_REPOSITORY_URL_PREFIX="https://www.albertopettarin.it/$SERVICE_NAME"
 
@@ -265,9 +266,9 @@ fi
 # both possibly specified on the command line),
 # and path of the pre-built executable inside the package
 #
-# The URL follows the structure of the GitHub releases:
+# The name of the released package is:
 #
-#   .../releases/download/vVERSION/SERVICE_NAME-VERSION-ARCHITECTURE.tar.bz2
+#   SERVICE_NAME-VERSION-ARCHITECTURE.tar.bz2
 #
 # where VERSION is:
 # - a given version, e.g. "2.0.0";
@@ -275,8 +276,16 @@ fi
 #   resolved to above; on the alternate remote repository, literally "latest";
 # - "devel", not available on GitHub, but only on the alternate
 #   remote repository, which is automatically selected for it.
+#
+# The URL of the released package is:
+# - on GitHub:                          .../releases/download/vVERSION/FILENAME
+# - on the alternate remote repository: .../pkgs/FILENAME
 SERVICE_PACKAGE_FILE_NAME="$SERVICE_NAME-$VERSION-$ARCHITECTURE.tar.bz2"
-SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/download/v$VERSION/$SERVICE_PACKAGE_FILE_NAME"
+if [[ $USE_ALTERNATE_REPOSITORY -eq 1 ]]; then
+    SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/pkgs/$SERVICE_PACKAGE_FILE_NAME"
+else
+    SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/download/v$VERSION/$SERVICE_PACKAGE_FILE_NAME"
+fi
 SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH="$SERVICE_NAME/bin/$SERVICE_EXECUTABLE_FILE_NAME"
 
 # Check that a package manager is present, if installing dependencies
