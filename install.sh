@@ -36,10 +36,8 @@ SERVICE_UDEV_RULES_FILE_NAME="99-$SERVICE_NAME.rules"
 
 # Absolute source paths
 # (they depend on the structure of the source repository)
+VERSION_SOURCE_FILE_PATH="$PROJECT_DIRECTORY_PATH/VERSION"
 SERVICE_EXECUTABLE_SOURCE_FILE_PATH="$PROJECT_DIRECTORY_PATH/src/alsa/bin/$SERVICE_EXECUTABLE_FILE_NAME"
-
-# Absolute URL of the pre-built executable to be downloaded
-SERVICE_EXECUTABLE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/$ARCHITECTURE/$SERVICE_EXECUTABLE_FILE_NAME"
 
 # Absolute destination paths
 # (they do NOT depend on the structure of the source repository)
@@ -67,6 +65,7 @@ INSTALL_UDEV=1
 RUN_ARGUMENTS=""
 UNINSTALL=1
 UNINSTALL_ONLY=0
+VERSION="latest"
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -112,6 +111,10 @@ while [[ $# -gt 0 ]]; do
             UNINSTALL_ONLY=1
             shift
             ;;
+        --version)
+            VERSION="$2"
+            shift 2
+            ;;
         -h|--help)
             echo "Usage: bash $0 [options]"
             echo ""
@@ -126,6 +129,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --no-uninstall-first            Do not remove a previous installation before installing"
             echo "  --run-arguments STRING          Append the provided STRING to the ExecStart command line of the systemd service"
             echo "  --uninstall                     Remove a previous installation and exit"
+            echo "  --version STRING                Download the pre-built executable of version STRING (default: 'latest'), ignored with --from-source, where the version is read from the VERSION file"
             echo ""
             echo "Note: this script must be executed as root, for instance with sudo"
             exit 0
@@ -160,14 +164,27 @@ if [[ $COMPILE -ne 1 ]]; then
         echo "[ERRO] Please try running this script again compiling from source (remove --no-compile) or overriding the detected architecture with --architecture."
         exit 3
     fi
-
-    # update the URL accordingly
-    SERVICE_EXECUTABLE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/$ARCHITECTURE/$SERVICE_EXECUTABLE_FILE_NAME"
 fi
+
+# If installing from source, the version is the one of the source repository,
+# read from its VERSION file, regardless of the --version option
+if [[ $FROM_SOURCE -eq 1 ]]; then
+    if [[ -f $VERSION_SOURCE_FILE_PATH ]]; then
+        VERSION="$(head -n 1 "$VERSION_SOURCE_FILE_PATH")"
+    else
+        VERSION="unknown"
+    fi
+fi
+
+# Absolute URL of the pre-built executable to be downloaded
+# (it depends on the version and on the architecture,
+# both possibly specified on the command line)
+SERVICE_EXECUTABLE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/bin/$VERSION/$ARCHITECTURE/$SERVICE_EXECUTABLE_FILE_NAME"
 
 echo "[INFO] Running as:      '$EUID' (root)"
 echo "[INFO] Run arguments:   '$RUN_ARGUMENTS'"
 echo "[INFO] Architecture:    '$ARCHITECTURE'"
+echo "[INFO] Version:         '$VERSION'"
 
 # Check that either curl or wget is present, if not installing from source
 if [[ $FROM_SOURCE -ne 1 ]]; then
