@@ -72,6 +72,26 @@ elseif(CMAKE_BUILD_TYPE STREQUAL "dbg_tsan")
 elseif(CMAKE_BUILD_TYPE STREQUAL "dbg_ubsan")
     set(SANITIZER_FLAGS -fsanitize=undefined)
 endif()
+if(SANITIZER_FLAGS)
+    # Not all sanitizers are available on all platforms
+    # (e.g., there is no thread sanitizer on 32-bit ARM):
+    # fail at configure time with a clear message,
+    # instead of failing later with an obscure linker error
+    include(CheckCSourceCompiles)
+    list(JOIN SANITIZER_FLAGS " " SANITIZER_FLAGS_STR)
+    set(SANITIZER_CHECK "SANITIZER_IS_AVAILABLE_${CMAKE_BUILD_TYPE}")
+    set(CMAKE_REQUIRED_FLAGS "${SANITIZER_FLAGS_STR}")
+    set(CMAKE_REQUIRED_LINK_OPTIONS ${SANITIZER_FLAGS})
+    check_c_source_compiles("int main(void) { return 0; }" ${SANITIZER_CHECK})
+    unset(CMAKE_REQUIRED_FLAGS)
+    unset(CMAKE_REQUIRED_LINK_OPTIONS)
+    if(NOT ${SANITIZER_CHECK})
+        # do not cache the failure, so that the check is run again
+        # after e.g. installing the missing sanitizer runtime library
+        unset(${SANITIZER_CHECK} CACHE)
+        message(FATAL_ERROR "Build type '${CMAKE_BUILD_TYPE}' is not available on this platform: the compiler cannot link a program with '${SANITIZER_FLAGS_STR}'. The sanitizer runtime library might be missing or not supported on this architecture.")
+    endif()
+endif()
 target_compile_options(alsa-rme-adi2-volume-control PRIVATE ${SANITIZER_FLAGS})
 target_link_options(alsa-rme-adi2-volume-control PRIVATE ${SANITIZER_FLAGS})
 
