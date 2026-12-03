@@ -177,7 +177,18 @@ Either of the two install commands above performs the following actions:
 > [USAGE](docs/USAGE.md) file.
 
 To uninstall a previous installation of the service
-(without trying to install it again):
+(without trying to install it again),
+run the `uninstall.sh` script, available in a local clone
+of this Git repository and in the released packages:
+
+```bash
+sudo bash uninstall.sh
+```
+
+The `uninstall.sh` script just runs the `install.sh` script,
+which must be located in the same directory, with the `--uninstall` option.
+Hence, if only the `install.sh` script has been downloaded,
+the following command is equivalent:
 
 ```bash
 sudo bash install.sh --uninstall

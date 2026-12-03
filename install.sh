@@ -131,6 +131,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --run-arguments STRING          Append the provided STRING to the ExecStart command line of the systemd service"
             echo "  --uninstall                     Remove a previous installation and exit"
             echo "  --version STRING                Download the released package of version STRING (default: 'latest')"
+            echo "  -h, --help                      Print this message and exit"
             echo ""
             echo "Note: this script must be executed as root, for instance with sudo"
             exit 0
