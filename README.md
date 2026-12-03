@@ -159,6 +159,8 @@ Either of the two install commands above performs the following actions:
 > for example on a Raspberry Pi 5 with Volumio 4,
 > `arch` returns `aarch64` but in fact you should use
 > the ARM 32-bit package by specifying `--architecture arm`.
+> In fact, Volumio users might want to use the special architecture
+> identifiers `volumio_amd64` (PC) or `volumio_armhf` (Raspberry Pi).
 
 > [!TIP]
 > By default, the `systemd` service just runs the

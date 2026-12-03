@@ -56,7 +56,7 @@ PACKAGE_MANAGER_BUILD_DEPENDENCIES=""
 PACKAGE_MANAGER_RUN_DEPENDENCIES=""
 
 # Script CLI defaults
-COMPILE=1
+COMPILE=0
 FROM_SOURCE=0
 INSTALL_BUILD_DEPENDENCIES=0
 INSTALL_RUN_DEPENDENCIES=1
@@ -76,6 +76,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         --from-source)
             FROM_SOURCE=1
+            COMPILE=1
             shift
             ;;
         --install-build-dependencies)
