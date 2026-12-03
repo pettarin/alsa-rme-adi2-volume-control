@@ -18,6 +18,9 @@ alsa-rme-adi2-volume-control
 cmake_install.cmake
 install_manifest.txt
 
+# Packages
+pkgs/
+
 # Claude Code
 .claude/
 CLAUDE.md

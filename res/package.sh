@@ -145,7 +145,10 @@ done
 # Assemble the package in a temporary directory, removed on exit
 STAGING_DIRECTORY_PATH="$(mktemp -d)"
 trap 'rm -rf "$STAGING_DIRECTORY_PATH"' EXIT
-PACKAGE_DIRECTORY_PATH="$STAGING_DIRECTORY_PATH/$PACKAGE_NAME"
+# the directory inside the package is named after the service only:
+# the version and the architecture are in the name of the package file,
+# and in the VERSION and ARCHITECTURE files inside the package
+PACKAGE_DIRECTORY_PATH="$STAGING_DIRECTORY_PATH/$SERVICE_NAME"
 
 echo "[INFO] Assembling package ..."
 
@@ -158,6 +161,9 @@ find "$PACKAGE_DIRECTORY_PATH" -type f -name ".keep" -delete
 
 # the version of the package might differ from the one of the source repository
 echo "$VERSION" > "$PACKAGE_DIRECTORY_PATH/VERSION"
+
+# the architecture of the executable contained in the package
+echo "$ARCHITECTURE" > "$PACKAGE_DIRECTORY_PATH/ARCHITECTURE"
 
 # add the executable
 mkdir -p "$PACKAGE_DIRECTORY_PATH/bin"
@@ -175,7 +181,7 @@ tar -c -j \
     --owner=0 --group=0 --numeric-owner \
     -f "$PACKAGE_FILE_PATH" \
     -C "$STAGING_DIRECTORY_PATH" \
-    "$PACKAGE_NAME"
+    "$SERVICE_NAME"
 echo "[INFO] Creating package file ... done"
 
 echo "[INFO] Package file: '$PACKAGE_FILE_PATH'"
