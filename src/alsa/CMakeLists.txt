@@ -2,12 +2,11 @@
 
 cmake_minimum_required(VERSION 3.24)
 project(alsa-rme-adi2-volume-control C)
-include_directories(inc/)
+include(GNUInstallDirs)
 
 # Configure CMake properties
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_STANDARD_REQUIRED ON)
-set(CMAKE_COMPILE_WARNING_AS_ERROR true)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY bin)
 
 # Configure custom properties
@@ -19,13 +18,7 @@ if(DEFINED CACHE{CMAKE_BUILD_TYPE})
     set_property(CACHE CMAKE_BUILD_TYPE PROPERTY STRINGS ${ALL_BUILD_TYPES})
 endif()
 
-# Find ALSA
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(ALSA REQUIRED alsa)
-
-# Main executable
-add_executable(alsa-rme-adi2-volume-control src/alsa-rme-adi2-volume-control.c)
-
+# Validate the build type, defaulting to rls
 if(NOT (CMAKE_BUILD_TYPE IN_LIST ALL_BUILD_TYPES))
     if(NOT (CMAKE_BUILD_TYPE STREQUAL ""))
         message(WARNING "Build type '${CMAKE_BUILD_TYPE}' is not among the supported build types: ${ALL_BUILD_TYPES_STR}")
@@ -37,66 +30,60 @@ if(NOT (CMAKE_BUILD_TYPE IN_LIST ALL_BUILD_TYPES))
 endif()
 message(STATUS "Build type: ${CMAKE_BUILD_TYPE}")
 
-if(CMAKE_BUILD_TYPE IN_LIST DBG_BUILD_TYPES)
-    set(
-        CMAKE_C_FLAGS
-        "${CMAKE_C_FLAGS} -g -Wpedantic -Wmissing-format-attribute"
-    )
+# Treat warnings as errors only in debug (development) builds,
+# so that a newer compiler emitting a new warning
+# does not break the release build for end users.
+# It can be overridden either way with:
+#   -DCMAKE_COMPILE_WARNING_AS_ERROR=ON|OFF
+if(NOT DEFINED CMAKE_COMPILE_WARNING_AS_ERROR)
+    if(CMAKE_BUILD_TYPE IN_LIST DBG_BUILD_TYPES)
+        set(CMAKE_COMPILE_WARNING_AS_ERROR ON)
+    else()
+        set(CMAKE_COMPILE_WARNING_AS_ERROR OFF)
+    endif()
 endif()
+message(STATUS "Warnings as errors: ${CMAKE_COMPILE_WARNING_AS_ERROR}")
 
-if(CMAKE_BUILD_TYPE STREQUAL "dbg_asan")
-    set(
-        CMAKE_C_FLAGS
-        "${CMAKE_C_FLAGS} -fno-omit-frame-pointer -fsanitize=address"
-    )
-    target_link_options(
-        alsa-rme-adi2-volume-control
-        PUBLIC -fno-omit-frame-pointer -fsanitize=address
-    )
-elseif(CMAKE_BUILD_TYPE STREQUAL "dbg_tsan")
-    set(
-        CMAKE_C_FLAGS
-        "${CMAKE_C_FLAGS} -fsanitize=thread"
-    )
-    target_link_options(
-        alsa-rme-adi2-volume-control
-        PUBLIC -fsanitize=thread
-    )
-elseif(CMAKE_BUILD_TYPE STREQUAL "dbg_ubsan")
-    set(
-        CMAKE_C_FLAGS
-        "${CMAKE_C_FLAGS} -fsanitize=undefined"
-    )
-    target_link_options(
-        alsa-rme-adi2-volume-control
-        PUBLIC -fsanitize=undefined
-    )
-elseif(CMAKE_BUILD_TYPE STREQUAL "rls")
-    set(
-        CMAKE_C_FLAGS
-        "${CMAKE_C_FLAGS} -O2"
-    )
-endif()
+# Find ALSA
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
 
-# m (math) and ALSA are needed on all platforms
-if(CMAKE_BUILD_TYPE IN_LIST DBG_SANITIZED_BUILD_TYPES)
-    # atomic is needed on armhf
-    target_link_libraries(
-        alsa-rme-adi2-volume-control
-        atomic
-        m
-        ${ALSA_LIBRARIES}
-    )
-else()
-    target_link_libraries(
-        alsa-rme-adi2-volume-control
-        m
-        ${ALSA_LIBRARIES}
-    )
-endif()
-
-target_include_directories(alsa-rme-adi2-volume-control PRIVATE ${ALSA_INCLUDE_DIRS})
+# Main executable
+add_executable(alsa-rme-adi2-volume-control src/alsa-rme-adi2-volume-control.c)
+target_include_directories(alsa-rme-adi2-volume-control PRIVATE inc)
 target_compile_options(alsa-rme-adi2-volume-control PRIVATE -Wall -Wextra)
 
+# Build type specific flags
+if(CMAKE_BUILD_TYPE IN_LIST DBG_BUILD_TYPES)
+    target_compile_options(
+        alsa-rme-adi2-volume-control
+        PRIVATE -g -Wpedantic -Wmissing-format-attribute
+    )
+else()
+    target_compile_options(alsa-rme-adi2-volume-control PRIVATE -O2)
+endif()
+
+# Sanitizer flags, needed both when compiling and when linking
+set(SANITIZER_FLAGS "")
+if(CMAKE_BUILD_TYPE STREQUAL "dbg_asan")
+    set(SANITIZER_FLAGS -fno-omit-frame-pointer -fsanitize=address)
+elseif(CMAKE_BUILD_TYPE STREQUAL "dbg_tsan")
+    set(SANITIZER_FLAGS -fsanitize=thread)
+elseif(CMAKE_BUILD_TYPE STREQUAL "dbg_ubsan")
+    set(SANITIZER_FLAGS -fsanitize=undefined)
+endif()
+target_compile_options(alsa-rme-adi2-volume-control PRIVATE ${SANITIZER_FLAGS})
+target_link_options(alsa-rme-adi2-volume-control PRIVATE ${SANITIZER_FLAGS})
+
+# m (math) and ALSA are needed on all platforms
+target_link_libraries(alsa-rme-adi2-volume-control PRIVATE m PkgConfig::ALSA)
+if(CMAKE_BUILD_TYPE IN_LIST DBG_SANITIZED_BUILD_TYPES)
+    # atomic is needed on armhf
+    target_link_libraries(alsa-rme-adi2-volume-control PRIVATE atomic)
+endif()
+
 # Install
-install(TARGETS alsa-rme-adi2-volume-control DESTINATION bin)
+install(
+    TARGETS alsa-rme-adi2-volume-control
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
