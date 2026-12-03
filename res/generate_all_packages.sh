@@ -23,7 +23,7 @@ set -euo pipefail
 SERVICE_NAME="alsa-rme-adi2-volume-control"
 
 # Versions and architectures which the packages are created for
-VERSIONS=("1.0.0" "1.0.1" "1.0.2" "1.1.0" "1.2.0" "2.0.0" "latest" "devel")
+VERSIONS=("1.0.0" "1.0.1" "1.0.2" "1.1.0" "1.2.0" "2.0.0" "3.0.0" "latest" "devel")
 ARCHITECTURES=("aarch64" "arm" "x86_64" "volumio_amd64" "volumio_armhf")
 
 # ###########################################################################
