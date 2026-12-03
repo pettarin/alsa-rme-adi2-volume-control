@@ -27,7 +27,7 @@ VERSION_SOURCE_FILE_PATH="$PROJECT_DIRECTORY_PATH/VERSION"
 # Script CLI defaults
 ARCHITECTURE="$(arch)"
 EXECUTABLE_FILE_PATH="$PROJECT_DIRECTORY_PATH/src/alsa/bin/$SERVICE_NAME"
-OUTPUT_DIRECTORY_PATH="/tmp"
+OUTPUT_DIRECTORY_PATH="$PROJECT_DIRECTORY_PATH/pkgs"
 VERSION=""
 
 # Parse arguments
@@ -61,7 +61,7 @@ while [[ $# -gt 0 ]]; do
             echo "Options:"
             echo "  --architecture STRING       Architecture of the executable (default: the one detected by command 'arch')"
             echo "  --executable PATH           Path to the compiled executable (default: 'src/alsa/bin/$SERVICE_NAME' in the project directory)"
-            echo "  --output-directory PATH     Path to the directory where the package is written (default: '/tmp')"
+            echo "  --output-directory PATH     Path to the directory where the package is written (default: 'pkgs/')"
             echo "  --version STRING            Version of the package (default: the contents of the 'VERSION' file in the project directory)"
             echo ""
             echo "The package is written to: PATH/$SERVICE_NAME-VERSION-ARCHITECTURE.tar.bz2"
