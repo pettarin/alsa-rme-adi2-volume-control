@@ -327,6 +327,21 @@ fi
 # Make sure the service executable has the execution permission
 chmod +x "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
 
+# Make sure the service executable actually runs on this machine
+# (e.g., it is for the right architecture, and the libraries it needs
+# are installed), before installing the systemd service and the udev rules
+echo "[INFO] Checking service executable ..."
+SERVICE_EXECUTABLE_CHECK_RETURN_CODE=0
+"$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH" --version || SERVICE_EXECUTABLE_CHECK_RETURN_CODE=$?
+if [[ $SERVICE_EXECUTABLE_CHECK_RETURN_CODE -ne 0 ]]; then
+    echo "[ERRO] Running '$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH --version' failed with return code '$SERVICE_EXECUTABLE_CHECK_RETURN_CODE'."
+    echo "[ERRO] The service executable does not work on this machine, and it has been removed."
+    echo "[ERRO] Please check the architecture and that the run dependencies are installed, or try compiling from source (--from-source)."
+    rm -f "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
+    exit 3
+fi
+echo "[INFO] Checking service executable ... done"
+
 if [[ $INSTALL_SYSTEMD -eq 1 ]]; then
     echo "[INFO] Installing systemd service ..."
 
