@@ -149,7 +149,9 @@ fi
 
 # Check that the architecture is supported, if not compiling the service
 if [[ $COMPILE -ne 1 ]]; then
-    if [[ $ARCHITECTURE == "amd64" ]] || [[ $ARCHITECTURE == "x86_64" ]]; then
+    if [[ $ARCHITECTURE == "volumio_amd64" ]] || [[ $ARCHITECTURE == "volumio_armhf" ]]; then
+        echo "[INFO] The installer will use the Volumio-specific build with architecture $ARCHITECTURE"
+    elif [[ $ARCHITECTURE == "amd64" ]] || [[ $ARCHITECTURE == "x86_64" ]]; then
         # 64-bit OS on Intel/AMD 64-bit CPU (PC)
         ARCHITECTURE="x86_64"
     elif [[ $ARCHITECTURE == "arm" ]] || [[ $ARCHITECTURE == "armhf" ]] || [[ $ARCHITECTURE == "armv7l" ]] || [[ $ARCHITECTURE == "armv8l" ]]; then
