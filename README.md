@@ -125,7 +125,7 @@ To install the service from the latest released package:
 
 ```bash
 # inspect the downloaded install.sh script before running it with sudo!
-curl -s -O "https://www.albertopettarin.it/alsa-rme-adi2-volume-control/repo/alsa-rme-adi2-volume-control/install.sh"
+curl -s -O "https://raw.githubusercontent.com/pettarin/alsa-rme-adi2-volume-control/refs/heads/main/install.sh"
 sudo bash install.sh
 ```
 
@@ -144,7 +144,8 @@ Either of the two install commands above performs the following actions:
   (can be skipped with `--no-uninstall-first`);
 - it installs the run dependencies
   (can be skipped with `--no-install-run-dependencies`);
-- it downloads (default) or compiles (`--from-source`) the service executable;
+- it downloads a released package containing the service executable (default)
+  or it compiles it from source files (`--from-source`);
 - it installs the service executable into `/usr/local/bin/`;
 - it installs the `systemd` service and start it
   (can be skipped with `--no-install-systemd`);
@@ -177,21 +178,14 @@ Either of the two install commands above performs the following actions:
 > [USAGE](docs/USAGE.md) file.
 
 To uninstall a previous installation of the service
-(without trying to install it again),
-run the `uninstall.sh` script, available in a local clone
-of this Git repository and in the released packages:
-
-```bash
-sudo bash uninstall.sh
-```
-
-The `uninstall.sh` script just runs the `install.sh` script,
-which must be located in the same directory, with the `--uninstall` option.
-Hence, if only the `install.sh` script has been downloaded,
-the following command is equivalent:
+(without trying to install it again), run:
 
 ```bash
 sudo bash install.sh --uninstall
+
+# or
+
+sudo bash uninstall.sh
 ```
 
 ### Test
