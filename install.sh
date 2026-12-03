@@ -23,6 +23,8 @@ REMOTE_REPOSITORY_URL_PREFIX="https://www.albertopettarin.it/$SERVICE_NAME"
 # - amd64, x86_64              -> x86_64
 # - arm, armhf, armv7l, armv8l -> arm
 # - aarch64, arm64             -> aarch64
+# - volumio_amd64              -> volumio_amd64
+# - volumio_armhf              -> volumio_armhf
 ARCHITECTURE="$(arch)"
 
 # Script and project directory absolute paths
