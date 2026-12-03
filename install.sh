@@ -9,7 +9,7 @@ set -euo pipefail
 # Name of the service
 SERVICE_NAME="alsa-rme-adi2-volume-control"
 
-# Remote repository which the pre-built executable is downloaded from
+# Remote repository which the released packages are downloaded from
 REMOTE_REPOSITORY_URL_PREFIX="https://www.albertopettarin.it/$SERVICE_NAME"
 
 # ###########################################################################
@@ -17,7 +17,7 @@ REMOTE_REPOSITORY_URL_PREFIX="https://www.albertopettarin.it/$SERVICE_NAME"
 # ###########################################################################
 
 # Architecture of the current machine,
-# used to determine the pre-built executable to download
+# used to determine the released package to download
 #
 # Supported values:
 # - amd64, x86_64              -> x86_64
@@ -130,7 +130,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --no-uninstall-first            Do not remove a previous installation before installing"
             echo "  --run-arguments STRING          Append the provided STRING to the ExecStart command line of the systemd service"
             echo "  --uninstall                     Remove a previous installation and exit"
-            echo "  --version STRING                Download the pre-built executable of version STRING (default: 'latest'), ignored with --from-source, where the version is read from the VERSION file"
+            echo "  --version STRING                Download the released package of version STRING (default: 'latest')"
             echo ""
             echo "Note: this script must be executed as root, for instance with sudo"
             exit 0
@@ -162,7 +162,7 @@ if [[ $COMPILE -ne 1 ]]; then
         # 64-bit OS on ARM 64-bit CPU (e.g., Raspberry Pi 5)
         ARCHITECTURE="aarch64"
     else
-        echo "[ERRO] Architecture $ARCHITECTURE has no pre-built executable."
+        echo "[ERRO] Architecture $ARCHITECTURE has no released package."
         echo "[ERRO] Supported architectures are: 'arm', 'arm64', 'x86_64'."
         echo "[ERRO] Please try running this script again compiling from source (remove --no-compile) or overriding the detected architecture with --architecture."
         exit 3
@@ -179,17 +179,21 @@ if [[ $FROM_SOURCE -eq 1 ]]; then
     fi
 fi
 
-# Absolute URL of the pre-built executable to be downloaded
+# Absolute URL of the released package to be downloaded
 # (it depends on the version and on the architecture,
-# both possibly specified on the command line)
-SERVICE_EXECUTABLE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/bin/$VERSION/$ARCHITECTURE/$SERVICE_EXECUTABLE_FILE_NAME"
+# both possibly specified on the command line),
+# and path of the pre-built executable inside the package
+SERVICE_PACKAGE_FILE_NAME="$SERVICE_NAME-$VERSION-$ARCHITECTURE.tar.bz2"
+SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/pkgs/$SERVICE_PACKAGE_FILE_NAME"
+SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH="$SERVICE_NAME/bin/$SERVICE_EXECUTABLE_FILE_NAME"
 
 echo "[INFO] Running as:      '$EUID' (root)"
 echo "[INFO] Run arguments:   '$RUN_ARGUMENTS'"
 echo "[INFO] Architecture:    '$ARCHITECTURE'"
 echo "[INFO] Version:         '$VERSION'"
 
-# Check that either curl or wget is present, if not installing from source
+# Check that either curl or wget is present, and that the released package
+# can be extracted, if not installing from source
 if [[ $FROM_SOURCE -ne 1 ]]; then
     if command -v curl &>/dev/null; then
         DOWNLOADER="curl"
@@ -203,6 +207,14 @@ if [[ $FROM_SOURCE -ne 1 ]]; then
         exit 3
     fi
     echo "[INFO] Downloader:      '$DOWNLOADER'"
+
+    for COMMAND in tar bzip2; do
+        if ! command -v "$COMMAND" &>/dev/null; then
+            echo "[ERRO] Unable to find $COMMAND to extract a released package."
+            echo "[ERRO] Please install $COMMAND, and try running this script again."
+            exit 3
+        fi
+    done
 fi
 
 # Check that a package manager is present, if installing dependencies
@@ -295,31 +307,44 @@ if [[ $FROM_SOURCE -eq 1 ]]; then
 
 else
 
-    echo "[INFO] Downloading pre-built service executable ..."
-    echo "[INFO] Pre-built service executable URL: '$SERVICE_EXECUTABLE_SOURCE_URL'"
+    echo "[INFO] Downloading released package ..."
+    echo "[INFO] Released package URL: '$SERVICE_PACKAGE_SOURCE_URL'"
 
-    # download to a temporary file, so that nothing is installed
-    # unless the downloaded file is actually an executable
-    SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH="$(mktemp)"
-    if ! eval "$DOWNLOADER_COMMAND_LINE '$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH' '$SERVICE_EXECUTABLE_SOURCE_URL'"; then
-        rm -f "$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH"
-        echo "[ERRO] Unable to download '$SERVICE_EXECUTABLE_SOURCE_URL'."
-        echo "[ERRO] Please check that version '$VERSION' exists and that it has a pre-built executable for architecture '$ARCHITECTURE'."
+    # download and extract in a temporary directory, removed on exit,
+    # so that nothing is installed unless the released package
+    # actually contains an executable
+    SERVICE_PACKAGE_TEMPORARY_DIRECTORY_PATH="$(mktemp -d)"
+    trap 'rm -rf "$SERVICE_PACKAGE_TEMPORARY_DIRECTORY_PATH"' EXIT
+    SERVICE_PACKAGE_DOWNLOADED_FILE_PATH="$SERVICE_PACKAGE_TEMPORARY_DIRECTORY_PATH/$SERVICE_PACKAGE_FILE_NAME"
+    SERVICE_EXECUTABLE_EXTRACTED_FILE_PATH="$SERVICE_PACKAGE_TEMPORARY_DIRECTORY_PATH/$SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH"
+
+    if ! eval "$DOWNLOADER_COMMAND_LINE '$SERVICE_PACKAGE_DOWNLOADED_FILE_PATH' '$SERVICE_PACKAGE_SOURCE_URL'"; then
+        echo "[ERRO] Unable to download '$SERVICE_PACKAGE_SOURCE_URL'."
+        echo "[ERRO] Please check that version '$VERSION' exists and that it has a released package for architecture '$ARCHITECTURE'."
+        exit 3
+    fi
+    echo "[INFO] Downloading released package ... done"
+
+    echo "[INFO] Extracting pre-built service executable ..."
+
+    # extract only the executable: this fails if the downloaded file
+    # is not a tar.bz2 file (e.g., it is an HTML page with an error message),
+    # or if it does not contain the executable
+    if ! tar -x -j -f "$SERVICE_PACKAGE_DOWNLOADED_FILE_PATH" -C "$SERVICE_PACKAGE_TEMPORARY_DIRECTORY_PATH" "$SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH" 2>/dev/null; then
+        echo "[ERRO] The file downloaded from '$SERVICE_PACKAGE_SOURCE_URL' is not a released package containing '$SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH'."
+        echo "[ERRO] Please check that version '$VERSION' exists and that it has a released package for architecture '$ARCHITECTURE'."
         exit 3
     fi
 
-    # an executable is an ELF file, which starts with the bytes 0x7F 'E' 'L' 'F';
-    # anything else (e.g., an HTML page with an error message) is rejected
-    if [[ "$(head -c 4 "$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH" | od -A n -t x1 | tr -d ' \n')" != "7f454c46" ]]; then
-        rm -f "$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH"
-        echo "[ERRO] The file downloaded from '$SERVICE_EXECUTABLE_SOURCE_URL' is not an executable."
-        echo "[ERRO] Please check that version '$VERSION' exists and that it has a pre-built executable for architecture '$ARCHITECTURE'."
+    # an executable is a regular ELF file, which starts with the bytes 0x7F 'E' 'L' 'F'
+    if [[ ! -f $SERVICE_EXECUTABLE_EXTRACTED_FILE_PATH ]] || [[ -L $SERVICE_EXECUTABLE_EXTRACTED_FILE_PATH ]] || [[ "$(head -c 4 "$SERVICE_EXECUTABLE_EXTRACTED_FILE_PATH" | od -A n -t x1 | tr -d ' \n')" != "7f454c46" ]]; then
+        echo "[ERRO] The file '$SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH' in the released package downloaded from '$SERVICE_PACKAGE_SOURCE_URL' is not an executable."
         exit 3
     fi
-    echo "[INFO] Downloading pre-built service executable ... done"
+    echo "[INFO] Extracting pre-built service executable ... done"
 
     echo "[INFO] Installing service executable ..."
-    mv "$SERVICE_EXECUTABLE_DOWNLOADED_FILE_PATH" "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
+    cp "$SERVICE_EXECUTABLE_EXTRACTED_FILE_PATH" "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
     chown root:root "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
     chmod 755 "$SERVICE_EXECUTABLE_DESTINATION_FILE_PATH"
     echo "[INFO] Installing service executable ... done"
