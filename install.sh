@@ -10,7 +10,11 @@ set -euo pipefail
 SERVICE_NAME="alsa-rme-adi2-volume-control"
 
 # Remote repository which the released packages are downloaded from
-REMOTE_REPOSITORY_URL_PREFIX="https://www.albertopettarin.it/$SERVICE_NAME"
+REMOTE_REPOSITORY_URL_PREFIX="https://github.com/pettarin/$SERVICE_NAME"
+
+# Alternate remote repository, with the same structure as the one above,
+# used if the --use-alternate-repository option is specified
+ALTERNATE_REMOTE_REPOSITORY_URL_PREFIX="https://www.albertopettarin.it/$SERVICE_NAME"
 
 # ###########################################################################
 # DO NOT MODIFY BELOW THIS LINE!
@@ -67,6 +71,7 @@ INSTALL_UDEV=1
 RUN_ARGUMENTS=""
 UNINSTALL=1
 UNINSTALL_ONLY=0
+USE_ALTERNATE_REPOSITORY=0
 VERSION="latest"
 
 # Parse arguments
@@ -114,6 +119,10 @@ while [[ $# -gt 0 ]]; do
             UNINSTALL_ONLY=1
             shift
             ;;
+        --use-alternate-repository)
+            USE_ALTERNATE_REPOSITORY=1
+            shift
+            ;;
         --version)
             VERSION="$2"
             shift 2
@@ -132,6 +141,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --no-uninstall-first            Do not remove a previous installation before installing"
             echo "  --run-arguments STRING          Append the provided STRING to the ExecStart command line of the systemd service"
             echo "  --uninstall                     Remove a previous installation and exit"
+            echo "  --use-alternate-repository      Download the released package from the alternate repository ($ALTERNATE_REMOTE_REPOSITORY_URL_PREFIX), instead of the default one ($REMOTE_REPOSITORY_URL_PREFIX)"
             echo "  --version STRING                Download the released package of version STRING (default: 'latest')"
             echo "  -h, --help                      Print this message and exit"
             echo ""
@@ -182,12 +192,26 @@ if [[ $FROM_SOURCE -eq 1 ]]; then
     fi
 fi
 
+# Use the alternate remote repository, if requested
+if [[ $USE_ALTERNATE_REPOSITORY -eq 1 ]]; then
+    REMOTE_REPOSITORY_URL_PREFIX="$ALTERNATE_REMOTE_REPOSITORY_URL_PREFIX"
+fi
+
 # Absolute URL of the released package to be downloaded
 # (it depends on the version and on the architecture,
 # both possibly specified on the command line),
 # and path of the pre-built executable inside the package
+#
+# The URL follows the structure of the GitHub releases:
+# - a given version:    .../releases/download/vVERSION/FILENAME
+# - "latest" or "devel": .../releases/latest/download/FILENAME
+#   (i.e., the packages of both are attached to the latest release)
 SERVICE_PACKAGE_FILE_NAME="$SERVICE_NAME-$VERSION-$ARCHITECTURE.tar.bz2"
-SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/pkgs/$SERVICE_PACKAGE_FILE_NAME"
+if [[ $VERSION == "latest" ]] || [[ $VERSION == "devel" ]]; then
+    SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/latest/download/$SERVICE_PACKAGE_FILE_NAME"
+else
+    SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/download/v$VERSION/$SERVICE_PACKAGE_FILE_NAME"
+fi
 SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH="$SERVICE_NAME/bin/$SERVICE_EXECUTABLE_FILE_NAME"
 
 echo "[INFO] Running as:      '$EUID' (root)"
@@ -200,7 +224,8 @@ echo "[INFO] Version:         '$VERSION'"
 if [[ $FROM_SOURCE -ne 1 ]]; then
     if command -v curl &>/dev/null; then
         DOWNLOADER="curl"
-        DOWNLOADER_COMMAND_LINE="curl -f -s -o"
+        # -L: follow redirects, needed to download from GitHub
+        DOWNLOADER_COMMAND_LINE="curl -f -s -L -o"
     elif command -v wget &>/dev/null; then
         DOWNLOADER="wget"
         DOWNLOADER_COMMAND_LINE="wget -q -O"
@@ -210,6 +235,7 @@ if [[ $FROM_SOURCE -ne 1 ]]; then
         exit 3
     fi
     echo "[INFO] Downloader:      '$DOWNLOADER'"
+    echo "[INFO] Repository:      '$REMOTE_REPOSITORY_URL_PREFIX'"
 
     for COMMAND in tar bzip2; do
         if ! command -v "$COMMAND" &>/dev/null; then
