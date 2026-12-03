@@ -63,8 +63,14 @@ else()
     target_compile_options(alsa-rme-adi2-volume-control PRIVATE -O2)
 endif()
 
-# Sanitizer flags, needed both when compiling and when linking
+# Sanitizer flags, needed both when compiling and when linking,
+# and libraries needed by the sanitizer runtime libraries
 set(SANITIZER_FLAGS "")
+set(SANITIZER_LIBRARIES "")
+if(CMAKE_BUILD_TYPE IN_LIST DBG_SANITIZED_BUILD_TYPES)
+    # atomic is needed on armhf
+    set(SANITIZER_LIBRARIES atomic)
+endif()
 if(CMAKE_BUILD_TYPE STREQUAL "dbg_asan")
     set(SANITIZER_FLAGS -fno-omit-frame-pointer -fsanitize=address)
 elseif(CMAKE_BUILD_TYPE STREQUAL "dbg_tsan")
@@ -82,25 +88,26 @@ if(SANITIZER_FLAGS)
     set(SANITIZER_CHECK "SANITIZER_IS_AVAILABLE_${CMAKE_BUILD_TYPE}")
     set(CMAKE_REQUIRED_FLAGS "${SANITIZER_FLAGS_STR}")
     set(CMAKE_REQUIRED_LINK_OPTIONS ${SANITIZER_FLAGS})
+    set(CMAKE_REQUIRED_LIBRARIES ${SANITIZER_LIBRARIES})
     check_c_source_compiles("int main(void) { return 0; }" ${SANITIZER_CHECK})
     unset(CMAKE_REQUIRED_FLAGS)
     unset(CMAKE_REQUIRED_LINK_OPTIONS)
+    unset(CMAKE_REQUIRED_LIBRARIES)
     if(NOT ${SANITIZER_CHECK})
         # do not cache the failure, so that the check is run again
         # after e.g. installing the missing sanitizer runtime library
         unset(${SANITIZER_CHECK} CACHE)
-        message(FATAL_ERROR "Build type '${CMAKE_BUILD_TYPE}' is not available on this platform: the compiler cannot link a program with '${SANITIZER_FLAGS_STR}'. The sanitizer runtime library might be missing or not supported on this architecture.")
+        message(FATAL_ERROR "Build type '${CMAKE_BUILD_TYPE}' is not available on this platform: the compiler cannot link a program with '${SANITIZER_FLAGS_STR}'. The sanitizer runtime library might be missing or not supported on this architecture. See CMakeFiles/CMakeConfigureLog.yaml in the build directory for the actual error.")
     endif()
 endif()
 target_compile_options(alsa-rme-adi2-volume-control PRIVATE ${SANITIZER_FLAGS})
 target_link_options(alsa-rme-adi2-volume-control PRIVATE ${SANITIZER_FLAGS})
 
 # m (math) and ALSA are needed on all platforms
-target_link_libraries(alsa-rme-adi2-volume-control PRIVATE m PkgConfig::ALSA)
-if(CMAKE_BUILD_TYPE IN_LIST DBG_SANITIZED_BUILD_TYPES)
-    # atomic is needed on armhf
-    target_link_libraries(alsa-rme-adi2-volume-control PRIVATE atomic)
-endif()
+target_link_libraries(
+    alsa-rme-adi2-volume-control
+    PRIVATE ${SANITIZER_LIBRARIES} m PkgConfig::ALSA
+)
 
 # Install
 install(
