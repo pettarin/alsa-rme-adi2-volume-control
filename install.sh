@@ -13,7 +13,8 @@ SERVICE_NAME="alsa-rme-adi2-volume-control"
 REMOTE_REPOSITORY_URL_PREFIX="https://github.com/pettarin/$SERVICE_NAME"
 
 # Alternate remote repository, with the same structure as the one above,
-# used if the --use-alternate-repository option is specified
+# used if the --use-alternate-repository option is specified,
+# or if the "devel" version is requested with --version devel
 ALTERNATE_REMOTE_REPOSITORY_URL_PREFIX="https://www.albertopettarin.it/$SERVICE_NAME"
 
 # ###########################################################################
@@ -192,29 +193,16 @@ if [[ $FROM_SOURCE -eq 1 ]]; then
     fi
 fi
 
+# The "devel" version is only available on the alternate remote repository
+if [[ $VERSION == "devel" ]] && [[ $USE_ALTERNATE_REPOSITORY -ne 1 ]]; then
+    echo "[INFO] Version 'devel' is only available on the alternate repository, which will be used"
+    USE_ALTERNATE_REPOSITORY=1
+fi
+
 # Use the alternate remote repository, if requested
 if [[ $USE_ALTERNATE_REPOSITORY -eq 1 ]]; then
     REMOTE_REPOSITORY_URL_PREFIX="$ALTERNATE_REMOTE_REPOSITORY_URL_PREFIX"
 fi
-
-# Absolute URL of the released package to be downloaded
-# (it depends on the version and on the architecture,
-# both possibly specified on the command line),
-# and path of the pre-built executable inside the package
-#
-# The URL follows the structure of the GitHub releases:
-# - a given version: .../releases/download/vVERSION/FILENAME
-# - "latest":        .../releases/latest/download/FILENAME
-# - "devel":         .../releases/devel/download/FILENAME
-#   (the latter is not available on GitHub,
-#   but only on the alternate remote repository)
-SERVICE_PACKAGE_FILE_NAME="$SERVICE_NAME-$VERSION-$ARCHITECTURE.tar.bz2"
-if [[ $VERSION == "latest" ]] || [[ $VERSION == "devel" ]]; then
-    SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/$VERSION/download/$SERVICE_PACKAGE_FILE_NAME"
-else
-    SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/download/v$VERSION/$SERVICE_PACKAGE_FILE_NAME"
-fi
-SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH="$SERVICE_NAME/bin/$SERVICE_EXECUTABLE_FILE_NAME"
 
 echo "[INFO] Running as:      '$EUID' (root)"
 echo "[INFO] Run arguments:   '$RUN_ARGUMENTS'"
@@ -247,6 +235,49 @@ if [[ $FROM_SOURCE -ne 1 ]]; then
         fi
     done
 fi
+
+# On GitHub, resolve the "latest" version to the actual latest released
+# version, since the released packages are named after their actual version:
+# .../releases/latest redirects to .../releases/tag/vVERSION
+#
+# On the alternate remote repository this is not needed,
+# since it has the packages of a version literally named "latest"
+if [[ $FROM_SOURCE -ne 1 ]] && [[ $VERSION == "latest" ]] && [[ $USE_ALTERNATE_REPOSITORY -ne 1 ]]; then
+    LATEST_RELEASE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/latest"
+    LATEST_RELEASE_REDIRECT_URL=""
+    if [[ $DOWNLOADER == "curl" ]]; then
+        LATEST_RELEASE_REDIRECT_URL="$(curl -s -L -o /dev/null -w '%{url_effective}' "$LATEST_RELEASE_URL" || true)"
+    else
+        LATEST_RELEASE_REDIRECT_URL="$(wget -q -S --spider "$LATEST_RELEASE_URL" 2>&1 | sed -n 's/^ *[Ll]ocation: *//p' | tail -n 1 | tr -d '\r' || true)"
+    fi
+    if [[ $LATEST_RELEASE_REDIRECT_URL =~ /releases/tag/v([A-Za-z0-9._+-]+)$ ]]; then
+        VERSION="${BASH_REMATCH[1]}"
+        echo "[INFO] Latest version:  '$VERSION'"
+    else
+        echo "[ERRO] Unable to determine the latest version: '$LATEST_RELEASE_URL' does not redirect to '.../releases/tag/vVERSION'."
+        echo "[ERRO] Please specify the version to install with --version."
+        exit 3
+    fi
+fi
+
+# Absolute URL of the released package to be downloaded
+# (it depends on the version and on the architecture,
+# both possibly specified on the command line),
+# and path of the pre-built executable inside the package
+#
+# The URL follows the structure of the GitHub releases:
+#
+#   .../releases/download/vVERSION/SERVICE_NAME-VERSION-ARCHITECTURE.tar.bz2
+#
+# where VERSION is:
+# - a given version, e.g. "2.0.0";
+# - "latest": on GitHub, the actual latest version, which it has been
+#   resolved to above; on the alternate remote repository, literally "latest";
+# - "devel", not available on GitHub, but only on the alternate
+#   remote repository, which is automatically selected for it.
+SERVICE_PACKAGE_FILE_NAME="$SERVICE_NAME-$VERSION-$ARCHITECTURE.tar.bz2"
+SERVICE_PACKAGE_SOURCE_URL="$REMOTE_REPOSITORY_URL_PREFIX/releases/download/v$VERSION/$SERVICE_PACKAGE_FILE_NAME"
+SERVICE_PACKAGE_EXECUTABLE_MEMBER_PATH="$SERVICE_NAME/bin/$SERVICE_EXECUTABLE_FILE_NAME"
 
 # Check that a package manager is present, if installing dependencies
 if [[ $INSTALL_BUILD_DEPENDENCIES -eq 1 ]] || [[ $INSTALL_RUN_DEPENDENCIES -eq 1 ]]; then
