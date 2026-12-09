@@ -26,7 +26,6 @@
 #include <unistd.h>                                         /* for optarg */
 #include <getopt.h>                                         /* for getopt_long() */
 #include <poll.h>                                           /* for ppoll() */
-#include <sys/file.h>                                       /* for flock() */
 #include <errno.h>                                          /* for errno, EINTR, etc. */
 #include <math.h>                                           /* for lround() */
 #include <time.h>                                           /* for clock_gettime() */
@@ -34,7 +33,7 @@
 
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants, macros, and log helpers */
-#include "alsa-helpers.h"                                   /* ALSA card finding helpers */
+#include "alsa-helpers.h"                                   /* ALSA card helpers */
 #include "configuration-file.h"                             /* JSON configuration file helpers */
 #include "error-helpers.h"                                  /* error codes */
 #include "rme-devices.h"                                    /* RME device family helpers */
@@ -245,60 +244,6 @@ void log_verbose(const char *fmt, ...) {
     fprintf(stdout, "\n");
     fflush(stdout);
     va_end(ap);
-}
-
-
-/* *************************************************************************
- * ALSA card helpers
- * ************************************************************************* */
-
-/* Set the card hw string from the card number */
-static void set_card_hw_string(void) {
-    snprintf(
-        gpConfiguration.szCardHw,
-        CARD_HW_MAX_LENGTH,
-        "hw:%d",
-        gpConfiguration.iCardNumber
-    );
-}
-
-/* Acquire an exclusive lock on the control device of the card,
- * so that only one instance at a time works on its control elements.
- * The lock is advisory: it does not affect other programs using the card.
- * It is released when ctl is closed or when the process ends.
- *
- * Return ERR_OK if the lock was acquired, or if it could not be attempted
- * (in the latter case a message is logged and the program runs without the lock);
- * return ERR_ERROR_CARD_LOCKED if another instance holds the lock. */
-static int lock_card(snd_ctl_t *ctl) {
-    struct pollfd stPollDescriptor;
-
-    /* Get the file descriptor of the control device */
-    memset(&stPollDescriptor, 0, sizeof(stPollDescriptor));
-    if (
-        (snd_ctl_poll_descriptors_count(ctl) != 1) ||
-        (snd_ctl_poll_descriptors(ctl, &stPollDescriptor, 1) != 1)
-    ) {
-        log_info("Cannot get the file descriptor of the card: not locking it");
-        return ERR_OK;
-    }
-
-    /* Try to take the lock, without waiting for it */
-    if (ERR_SYSCALL_CODE_IS_ERROR(
-        flock(stPollDescriptor.fd, LOCK_EX | LOCK_NB)
-    )) {
-        if (errno == EWOULDBLOCK) {
-            /* the lock is held by another instance */
-            return ERR_ERROR_CARD_LOCKED;
-        }
-        /* in all other cases (e.g., out of memory),
-         * continue without the lock */
-        log_info(
-            "Cannot lock the card '%s': continuing anyway",
-            strerror(errno))
-        ;
-    }
-    return ERR_OK;
 }
 
 
@@ -3748,7 +3693,10 @@ int main(int argc, char *argv[]) {
     log_info("Using ALSA card '%d'", gpConfiguration.iCardNumber);
 
     /* Set the card hw string from the card number */
-    set_card_hw_string();
+    set_card_hw_string(
+        gpConfiguration.szCardHw,
+        gpConfiguration.iCardNumber
+    );
 
     /* Open card */
     iRet = snd_ctl_open(&ctl, gpConfiguration.szCardHw, 0);

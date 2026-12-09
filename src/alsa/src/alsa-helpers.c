@@ -16,20 +16,24 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <stdio.h>                                          /* for fprintf(), stdout */
+#include <stdio.h>                                          /* for fprintf(), snprintf(), stdout */
 #include <stdlib.h>                                         /* for free() */
-#include <alsa/asoundlib.h>                                 /* for snd_card* */
+#include <string.h>                                         /* for memset(), strerror() */
+#include <errno.h>                                          /* for errno, EWOULDBLOCK */
+#include <poll.h>                                           /* for struct pollfd */
+#include <sys/file.h>                                       /* for flock() */
+#include <alsa/asoundlib.h>                                 /* for snd_card*, snd_ctl* */
 
 #include "type-helpers.h"                                   /* boolean values */
 #include "error-helpers.h"                                  /* error codes */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants, macros, and log helpers */
 #include "rme-devices.h"                                    /* RME device family helpers */
 #include "string-helpers.h"                                 /* string helpers */
-#include "alsa-helpers.h"                                   /* ALSA card finding helpers */
+#include "alsa-helpers.h"                                   /* ALSA card helpers */
 
 
 /* *************************************************************************
- * ALSA card finding helpers
+ * ALSA card helpers
  * ************************************************************************* */
 
 /* Print the list of cards as a table with colums (Index, ID, Name). */
@@ -415,5 +419,57 @@ int ensure_device_id_and_card_number(
         return ERR_ERROR_GENERIC;
     }
 
+    return ERR_OK;
+}
+
+/* Set the card hw string szCardHw (e.g., "hw:1")
+ * from the card number iCardNumber.
+ *
+ * szCardHw must be a buffer of CARD_HW_MAX_LENGTH bytes. */
+void set_card_hw_string(char *szCardHw, int iCardNumber) {
+    snprintf(
+        szCardHw,
+        CARD_HW_MAX_LENGTH,
+        "hw:%d",
+        iCardNumber
+    );
+}
+
+/* Acquire an exclusive lock on the control device of the card,
+ * so that only one instance at a time works on its control elements.
+ * The lock is advisory: it does not affect other programs using the card.
+ * It is released when ctl is closed or when the process ends.
+ *
+ * Return ERR_OK if the lock was acquired, or if it could not be attempted
+ * (in the latter case a message is logged and the program runs without the lock);
+ * return ERR_ERROR_CARD_LOCKED if another instance holds the lock. */
+int lock_card(snd_ctl_t *ctl) {
+    struct pollfd stPollDescriptor;
+
+    /* Get the file descriptor of the control device */
+    memset(&stPollDescriptor, 0, sizeof(stPollDescriptor));
+    if (
+        (snd_ctl_poll_descriptors_count(ctl) != 1) ||
+        (snd_ctl_poll_descriptors(ctl, &stPollDescriptor, 1) != 1)
+    ) {
+        log_info("Cannot get the file descriptor of the card: not locking it");
+        return ERR_OK;
+    }
+
+    /* Try to take the lock, without waiting for it */
+    if (ERR_SYSCALL_CODE_IS_ERROR(
+        flock(stPollDescriptor.fd, LOCK_EX | LOCK_NB)
+    )) {
+        if (errno == EWOULDBLOCK) {
+            /* the lock is held by another instance */
+            return ERR_ERROR_CARD_LOCKED;
+        }
+        /* in all other cases (e.g., out of memory),
+         * continue without the lock */
+        log_info(
+            "Cannot lock the card '%s': continuing anyway",
+            strerror(errno))
+        ;
+    }
     return ERR_OK;
 }
