@@ -19,14 +19,13 @@
 #ifndef RME_DEVICES_H
 #define RME_DEVICES_H
 
-#include <stddef.h>                                         /* for size_t */
+#include <stddef.h>             /* for size_t */
 
-/* One supported family of RME ADI-2 devices,
- * see the DEVICE_FAMILIES table */
+/* One supported family of RME ADI-2 devices, see the DEVICE_FAMILIES table */
 typedef struct {
-    const char *szDeviceName;                               /* name of the family, matched against the ALSA card names */
-    unsigned char chDeviceID;                               /* RME device ID of the family */
-    int iProbeOrder;                                        /* position of the family in the autodetection (lower first) */
+    const char *szDeviceName;   /* name of the family, matched against the ALSA card names */
+    unsigned char chDeviceID;   /* RME device ID of the family */
+    int iProbeOrder;            /* position of the family in the autodetection (lower first) */
 } RMEDeviceFamily;
 
 /* Supported RME ADI-2 product families.

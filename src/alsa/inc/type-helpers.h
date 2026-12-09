@@ -20,10 +20,10 @@
 #define TYPE_HELPERS_H
 
 /* Boolean values */
-#define BOOL_FALSE                                          0
-#define BOOL_TRUE                                           1
-#define BOOL_IS_TRUE(x)                                     ((x) == BOOL_TRUE)
-#define BOOL_IS_FALSE(x)                                    (! BOOL_IS_TRUE(x))
-#define BOOL_IS_VALID(x)                                    (((x) == BOOL_TRUE) || ((x) == BOOL_FALSE))
+#define BOOL_FALSE          0
+#define BOOL_TRUE           1
+#define BOOL_IS_TRUE(x)     ((x) == BOOL_TRUE)
+#define BOOL_IS_FALSE(x)    (! BOOL_IS_TRUE(x))
+#define BOOL_IS_VALID(x)    (((x) == BOOL_TRUE) || ((x) == BOOL_FALSE))
 
 #endif /* TYPE_HELPERS_H guard */

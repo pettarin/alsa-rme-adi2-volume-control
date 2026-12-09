@@ -19,7 +19,7 @@
 #ifndef STRING_HELPERS_H
 #define STRING_HELPERS_H
 
-#include <stddef.h>                                         /* for size_t */
+#include <stddef.h>     /* for size_t */
 
 /* Copy at most (cbDest - 1) bytes of szSrc into szDest,
  * always setting the NUL terminator on the last byte of szDest.

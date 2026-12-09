@@ -19,7 +19,7 @@
 #ifndef MIDI_HELPERS_H
 #define MIDI_HELPERS_H
 
-#include <alsa/asoundlib.h>                                 /* for snd_rawmidi_t */
+#include <alsa/asoundlib.h>     /* for snd_rawmidi_t */
 
 /* Ensure that szMIDIDevice holds a valid MIDI device (e.g., "hw:0,0,0")
  * for the card with number iCardNumber.

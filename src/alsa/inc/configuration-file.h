@@ -19,11 +19,11 @@
 #ifndef CONFIGURATION_FILE_H
 #define CONFIGURATION_FILE_H
 
-#include <getopt.h>                                         /* for struct option */
+#include <getopt.h>                                     /* for struct option */
 
 /* Constants used to read a configuration file */
-#define CONFIGURATION_FILE_MAX_LENGTH                       65536                       /* Max length, in bytes, of a configuration file */
-#define CONFIGURATION_FILE_NUMBER_MAX_LENGTH                32                          /* Max length, in bytes, of the text of a number read from a configuration file */
+#define CONFIGURATION_FILE_MAX_LENGTH           65536   /* Max length, in bytes, of a configuration file */
+#define CONFIGURATION_FILE_NUMBER_MAX_LENGTH    32      /* Max length, in bytes, of the text of a number read from a configuration file */
 
 /* Function applying the option with the given short form and value
  * (NULL if the option takes no value), read from a configuration file.

@@ -19,7 +19,7 @@
 #ifndef ALSA_HELPERS_H
 #define ALSA_HELPERS_H
 
-#include <alsa/asoundlib.h>                                 /* for snd_ctl_t */
+#include <alsa/asoundlib.h>     /* for snd_ctl_t */
 
 /* Print the list of cards as a table with colums (Index, ID, Name). */
 void print_cards(void);
