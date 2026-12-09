@@ -495,6 +495,11 @@ to be exactly identical to the ALSA volume (in `[0, 100]`).
 The monitor loop terminates whenever the RME ADI-2 device
 is disconnected or the program receives a `SIGTERM` interrupt
 (or it is killed).
+With `--ignore-card-errors 1` and/or `--ignore-midi-errors 1`,
+an error of the ALSA card and/or of the MIDI input
+(including the disconnection of the device) is logged
+but it does not terminate the monitor loop,
+which waits one second and then goes on.
 Clean-up logic uninstalls the ALSA user-defined control elements,
 unless the `--no-uninstall-on-exit` option was specified.
 

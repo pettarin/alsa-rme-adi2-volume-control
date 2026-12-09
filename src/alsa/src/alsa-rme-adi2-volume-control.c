@@ -122,6 +122,8 @@ typedef struct {
     int bAddDBMetadata;                                     /* true to add dB metadata to the volume control elements */
     int bBoundDeviceVolume;                                 /* true to bound the volume of the device to the min/max dB values */
     int bEnforceALSAVolume;                                 /* true to enforce the exact ALSA volume on the device */
+    int bIgnoreCardErrors;                                  /* true to ignore the errors of the ALSA card in the monitor loop */
+    int bIgnoreMIDIErrors;                                  /* true to ignore the errors of the MIDI input in the monitor loop */
     int bInitializeStateFromDevice;                         /* true to read the initial state and volume from the device */
     int bListCards;                                         /* true to list the ALSA cards and exit */
     int bListDeviceIDs;                                     /* true to list the supported device IDs and exit */
@@ -190,6 +192,8 @@ static ServiceConfiguration gpConfiguration = {
     .bAddDBMetadata = DEFAULT_ADD_DB_METADATA,
     .bBoundDeviceVolume = DEFAULT_BOUND_DEVICE_VOLUME,
     .bEnforceALSAVolume = DEFAULT_ENFORCE_ALSA_VOLUME,
+    .bIgnoreCardErrors = DEFAULT_IGNORE_CARD_ERRORS,
+    .bIgnoreMIDIErrors = DEFAULT_IGNORE_MIDI_ERRORS,
     .bInitializeStateFromDevice = DEFAULT_INITIALIZE_STATE_FROM_DEVICE,
     .bListCards = DEFAULT_LIST_CARDS,
     .bListDeviceIDs = DEFAULT_LIST_DEVICE_IDS,
@@ -3071,7 +3075,16 @@ static int process_device_messages(
  *
  * If pReader is not NULL, the mute and volume changes made on the device
  * are reflected in the output controls; if it is NULL, only the changes
- * of the output controls are sent to the device. */
+ * of the output controls are sent to the device.
+ *
+ * An error of the ALSA card or of the MIDI input ends the loop,
+ * unless the configuration says to ignore it (bIgnoreCardErrors and
+ * bIgnoreMIDIErrors): in that case the error is logged, and the loop
+ * goes on after waiting for IGNORED_ERROR_RETRY_DELAY_MS, so that
+ * an error that persists does not make the loop spin.
+ * The following errors are never ignored: those that occur before
+ * the loop starts, a failed wait (ERR_ERROR_EVENT_WAIT), and the removal
+ * of a control element (ERR_ERROR_CONTROL_REMOVED). */
 static int monitor_loop(
     snd_ctl_t *ctl,
     snd_rawmidi_t *midi,
@@ -3083,6 +3096,8 @@ static int monitor_loop(
     int iPollDescriptorsReadCount = 0;
     int iReaderPollDescriptorsCount = 0;
     int iRet = ERR_OK;
+    int iCardError = ERR_OK;
+    int iMIDIError = ERR_OK;
     unsigned short usRevents = 0;
     unsigned short usReaderRevents = 0;
 
@@ -3207,6 +3222,8 @@ static int monitor_loop(
         }
 
         /* Check poll result */
+        iCardError = ERR_OK;
+        iMIDIError = ERR_OK;
         iRet = snd_ctl_poll_descriptors_revents(
             ctl,
             pPollDescriptors,
@@ -3219,9 +3236,8 @@ static int monitor_loop(
                 "Cannot get the poll events: %s",
                 snd_strerror(iRet)
             );
-            return ERR_ERROR_CARD_EVENT_POLL;
-        }
-        if (usRevents & (POLLERR | POLLHUP | POLLNVAL)) {
+            iCardError = ERR_ERROR_CARD_EVENT_POLL;
+        } else if (usRevents & (POLLERR | POLLHUP | POLLNVAL)) {
             /* The ALSA card was disconnected and/or powered off:
              * error out so that the service terminates
              * the current execution.
@@ -3232,7 +3248,14 @@ static int monitor_loop(
                 "(control poll events: 0x%04X)",
                 usRevents
             );
-            return ERR_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP;
+            iCardError = ERR_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP;
+        }
+        if (ERR_CODE_IS_ERROR(iCardError)) {
+            if (BOOL_IS_FALSE(gpConfiguration.bIgnoreCardErrors)) {
+                return iCardError;
+            }
+            /* the error is ignored: do not read the events of the card */
+            usRevents = 0;
         }
 
         /* Process the messages sent by the device, if it is monitored.
@@ -3254,28 +3277,31 @@ static int monitor_loop(
                     "Cannot get the MIDI poll events: %s",
                     snd_strerror(iRet)
                 );
-                return ERR_ERROR_MIDI_EVENT_POLL;
-            }
-            if (usReaderRevents & (POLLERR | POLLHUP | POLLNVAL)) {
+                iMIDIError = ERR_ERROR_MIDI_EVENT_POLL;
+            } else if (usReaderRevents & (POLLERR | POLLHUP | POLLNVAL)) {
                 /* same as above, but reported by the MIDI input */
                 log_error(
                     "The MIDI device was disconnected in the monitor loop "
                     "(MIDI poll events: 0x%04X)",
                     usReaderRevents
                 );
-                return ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP;
-            }
-            if (usReaderRevents & POLLIN) {
-                iRet = process_device_messages(
+                iMIDIError = ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP;
+            } else if (usReaderRevents & POLLIN) {
+                /* NOTE: the only errors returned are those
+                 *       of reading the MIDI input. */
+                iMIDIError = process_device_messages(
                     ctl,
                     midi,
                     pReader,
                     pOutputControls,
                     cOutputControls
                 );
-                if (ERR_CODE_IS_ERROR(iRet)) {
-                    return iRet;
-                }
+            }
+            if (
+                ERR_CODE_IS_ERROR(iMIDIError) &&
+                BOOL_IS_FALSE(gpConfiguration.bIgnoreMIDIErrors)
+            ) {
+                return iMIDIError;
             }
         }
 
@@ -3288,6 +3314,39 @@ static int monitor_loop(
                 pOutputControls,
                 cOutputControls
             );
+            if (ERR_CODE_IS_ERROR(iRet)) {
+                if (
+                    /* the service cannot work without its control elements */
+                    (iRet == ERR_ERROR_CONTROL_REMOVED) ||
+                    BOOL_IS_FALSE(gpConfiguration.bIgnoreCardErrors)
+                ) {
+                    return iRet;
+                }
+                iCardError = iRet;
+            }
+        }
+
+        /* An error was ignored: wait before trying again, since
+         * an error that persists (e.g., the ALSA card is really gone)
+         * makes wait_for_events() return at once, forever.
+         *
+         * NOTE: this wait ends early if a termination signal arrives. */
+        if (ERR_CODE_IS_ERROR(iCardError) || ERR_CODE_IS_ERROR(iMIDIError)) {
+            if (ERR_CODE_IS_ERROR(iCardError)) {
+                log_error(
+                    "Ignoring ALSA card error '%d' (--ignore-card-errors %d)",
+                    iCardError,
+                    BOOL_TRUE
+                );
+            }
+            if (ERR_CODE_IS_ERROR(iMIDIError)) {
+                log_error(
+                    "Ignoring MIDI error '%d' (--ignore-midi-errors %d)",
+                    iMIDIError,
+                    BOOL_TRUE
+                );
+            }
+            iRet = wait_for_events(NULL, 0, IGNORED_ERROR_RETRY_DELAY_MS);
             if (ERR_CODE_IS_ERROR(iRet)) {
                 return iRet;
             }
@@ -3371,6 +3430,8 @@ static int validate_boolean_options(void) {
         {"--add-db-metadata", gpConfiguration.bAddDBMetadata},
         {"--bound-device-volume", gpConfiguration.bBoundDeviceVolume},
         {"--enforce-alsa-volume", gpConfiguration.bEnforceALSAVolume},
+        {"--ignore-card-errors", gpConfiguration.bIgnoreCardErrors},
+        {"--ignore-midi-errors", gpConfiguration.bIgnoreMIDIErrors},
         {"--initialize-state-from-device", gpConfiguration.bInitializeStateFromDevice},
         {"--synchronize-state", gpConfiguration.bSynchronizeState},
     };
@@ -3545,6 +3606,8 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "      --exit-codes                        Print the exit codes\n");
     fprintf(pStream, "  -h, --help                              Print this help\n");
     fprintf(pStream, "  -i, --initialize-state-from-device %d|%d  Read the initial state and volume of each output from the device (%d=do not read, %d=read, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_INITIALIZE_STATE_FROM_DEVICE);
+    fprintf(pStream, "      --ignore-card-errors %d|%d            Ignore the errors of the ALSA card in the monitor loop (%d=do not ignore, %d=ignore, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_IGNORE_CARD_ERRORS);
+    fprintf(pStream, "      --ignore-midi-errors %d|%d            Ignore the errors of the MIDI input in the monitor loop (%d=do not ignore, %d=ignore, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_IGNORE_MIDI_ERRORS);
     fprintf(pStream, "      --license                           Print the license\n");
     fprintf(pStream, "  -k, --line12-switch %d|%d                 Initial state for line output 1/2 (%d=muted, %d=unmuted, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_LINE12_STARTUP_SWITCH_VALUE);
     fprintf(pStream, "  -K, --line12-volume INTEGER             Initial raw volume for line output 1/2 (in [0, 100], default: %d)\n", DEFAULT_LINE12_STARTUP_VOLUME_VALUE);
@@ -3716,6 +3779,8 @@ static int parse_args(int argc, char *argv[]) {
         {"enforce-alsa-volume",          required_argument, 0, 'e'},
         {"exit-codes",                   no_argument,       0, 'E'},    /* the short form is not public */
         {"help",                         no_argument,       0, 'h'},
+        {"ignore-card-errors",           required_argument, 0, 'z'},    /* the short form is not public */
+        {"ignore-midi-errors",           required_argument, 0, 'Z'},    /* the short form is not public */
         {"initialize-state-from-device", required_argument, 0, 'i'},
         {"license",                      no_argument,       0, 'R'},
         {"line12-max-db",                required_argument, 0, 'L'},
@@ -3724,7 +3789,7 @@ static int parse_args(int argc, char *argv[]) {
         {"line12-volume",                required_argument, 0, 'K'},
         {"list-cards",                   no_argument,       0, 'X'},    /* the short form is not public */
         {"list-device-ids",              no_argument,       0, 'Y'},    /* the short form is not public */
-        {"list-device-names",            no_argument,       0, 'Z'},    /* the short form is not public */
+        {"list-device-names",            no_argument,       0, 'W'},    /* the short form is not public */
         {"list-midi-devices",            no_argument,       0, 'Q'},    /* the short form is not public */
         {"midi-device",                  required_argument, 0, 'M'},
         {"no-line12",                    no_argument,       0, 'S'},    /* the short form is not public */
@@ -3748,7 +3813,7 @@ static int parse_args(int argc, char *argv[]) {
         (opt = getopt_long(
             argc,
             argv,
-            "a:b:C:d:D:e:Ehi:k:K:l:L:M:No:O:p:P:QRs:STuUvVXYZ",
+            "a:b:C:d:D:e:Ehi:k:K:l:L:M:No:O:p:P:QRs:STuUvVWXYz:Z:",
             long_opts,
             NULL
         )) != -1
@@ -3907,14 +3972,28 @@ static int parse_args(int argc, char *argv[]) {
             case 'V':
                 gpConfiguration.bPrintVersion = BOOL_TRUE;
                 break;
+            case 'W':
+                gpConfiguration.bListDeviceNames = BOOL_TRUE;
+                break;
             case 'X':
                 gpConfiguration.bListCards = BOOL_TRUE;
                 break;
             case 'Y':
                 gpConfiguration.bListDeviceIDs = BOOL_TRUE;
                 break;
+            case 'z':
+                if (BOOL_IS_FALSE(parse_integer_option(
+                    "--ignore-card-errors", optarg, 10, BOOL_FALSE, &(gpConfiguration.bIgnoreCardErrors)
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
+                break;
             case 'Z':
-                gpConfiguration.bListDeviceNames = BOOL_TRUE;
+                if (BOOL_IS_FALSE(parse_integer_option(
+                    "--ignore-midi-errors", optarg, 10, BOOL_FALSE, &(gpConfiguration.bIgnoreMIDIErrors)
+                ))) {
+                    return ERR_ERROR_INVALID_ARGUMENT;
+                }
                 break;
             default:
                 return ERR_ERROR_INVALID_ARGUMENT;

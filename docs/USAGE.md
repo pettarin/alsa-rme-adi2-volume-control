@@ -19,6 +19,8 @@ Options:
       --exit-codes                        Print the exit codes
   -h, --help                              Print this help
   -i, --initialize-state-from-device 0|1  Read the initial state and volume of each output from the device (0=do not read, 1=read, default: 1)
+      --ignore-card-errors 0|1            Ignore the errors of the ALSA card in the monitor loop: they are logged, but the service keeps running (0=do not ignore, 1=ignore, default: 0)
+      --ignore-midi-errors 0|1            Ignore the errors of the MIDI input in the monitor loop: they are logged, but the service keeps running (0=do not ignore, 1=ignore, default: 0)
       --license                           Print the license
   -k, --line12-switch 0|1                 Initial state for line output 1/2 (0=muted, 1=unmuted, default: 1)
   -K, --line12-volume INTEGER             Initial raw volume for line output 1/2 (in [0, 100], default: 50)
@@ -412,6 +414,45 @@ Notes:
 > a MIDI sequencer client subscribed to the port, or a second instance
 > of the service run with `--no-lock-card`),
 > the service terminates with exit code `153`.
+
+### Ignore The Errors In The Monitor Loop
+
+By default, an error of the ALSA card or of the MIDI input
+terminates the service with one of the exit codes listed above
+(e.g., `165` or `166` if the device is reported as disconnected),
+so that systemd can start it again.
+
+To keep the service running instead, specify the options
+`--ignore-card-errors 1` (errors of the ALSA card) and/or
+`--ignore-midi-errors 1` (errors of the MIDI input):
+
+```bash
+alsa-rme-adi2-volume-control --ignore-card-errors 1 --ignore-midi-errors 1
+...
+[ERRO] The MIDI device was disconnected in the monitor loop (MIDI poll events: 0x0018)
+[ERRO] Ignoring MIDI error '-10' (--ignore-midi-errors 1)
+```
+
+Notes:
+
+- the error is still logged, followed by a line telling that it was ignored;
+- after an ignored error, the service waits one second before trying again:
+  if the error persists (e.g., the device was really disconnected
+  or powered off), the two lines above are logged once per second,
+  until the service is stopped;
+- only the errors that occur inside the monitor loop are ignored:
+  those that occur while the service is starting up are always fatal;
+- the removal of one of the ALSA control elements (exit code `158`)
+  and a failure while waiting for events (exit code `160`)
+  are always fatal;
+- `--ignore-midi-errors` has no effect if `--synchronize-state 0`
+  is specified, since the MIDI input is not read in the monitor loop.
+
+> [!WARNING]
+> These options are meant for troubleshooting.
+> With them, the service keeps running even if the device is gone
+> for good, and it is no longer restarted by systemd when
+> the device becomes available again.
 
 ### Bound The Device Volume
 

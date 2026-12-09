@@ -8,10 +8,14 @@ All notable changes to this project will be documented in this file.
 > and this project adheres to
 > [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [4.0.0] - To be released
+## [4.0.0] - 2026-12-09
 
 ### Added
 
+- Command line option `--ignore-card-errors`, to log the errors
+  of the ALSA card in the monitor loop without terminating the service
+- Command line option `--ignore-midi-errors`, to log the errors
+  of the MIDI input in the monitor loop without terminating the service
 - Exit code `160`, returned when waiting for events fails,
   whether they are events of the ALSA card or of the MIDI input
   (previously reported as exit code `156`)

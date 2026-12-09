@@ -151,6 +151,7 @@
 #define DISCARD_STALE_INPUT_QUIET_MS                        50                          /* The MIDI input is clean after being silent for this time, in ms */
 #define DISCARD_STALE_INPUT_TIMEOUT_MS                      500                         /* Max time, in ms, spent discarding what was queued on the MIDI input */
 #define GET_INITIAL_STATE_TIMEOUT_MS                        2000                        /* Max time, in ms, to wait for the device to report its initial state */
+#define IGNORED_ERROR_RETRY_DELAY_MS                        1000                        /* Time, in ms, the monitor loop waits after an ignored error before trying again */
 #define MIDI_READ_BUFFER_LENGTH                             256                         /* Length, in bytes, of the buffer used to read from the MIDI device */
 #define SYSEX_MESSAGE_MAX_LENGTH                            (RME_SYSEX_MAX_LENGTH + 2)  /* Length, in bytes, of the buffer holding one SysEx message sent by the device */
 
@@ -176,6 +177,8 @@
 #define DEFAULT_DEVICE_ID                                   DEVICE_ID_NOT_SET
 #define DEFAULT_DEVICE_NAME                                 DEVICE_NAME_AUTODETECT
 #define DEFAULT_ENFORCE_ALSA_VOLUME                         BOOL_TRUE
+#define DEFAULT_IGNORE_CARD_ERRORS                          BOOL_FALSE
+#define DEFAULT_IGNORE_MIDI_ERRORS                          BOOL_FALSE
 #define DEFAULT_INITIALIZE_STATE_FROM_DEVICE                BOOL_TRUE
 #define DEFAULT_LIST_CARDS                                  BOOL_FALSE
 #define DEFAULT_LIST_DEVICE_IDS                             BOOL_FALSE
