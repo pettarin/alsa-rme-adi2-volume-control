@@ -21,24 +21,6 @@
 
 #include <alsa/asoundlib.h>     /* for snd_rawmidi_t */
 
-/* Ensure that szMIDIDevice holds a valid MIDI device (e.g., "hw:0,0,0")
- * for the card with number iCardNumber.
- *
- * On input, szMIDIDevice is the MIDI device or MIDI_DEVICE_AUTODETECT:
- * in the latter case, it is replaced by the first MIDI device
- * of the card, if any. szMIDIDevice must be a buffer
- * of MIDI_DEVICE_MAX_LENGTH bytes.
- *
- * Return ERR_OK if a valid MIDI device is found, or an error otherwise. */
-int ensure_midi_device(char *szMIDIDevice, int iCardNumber);
-
-/* Print the list of MIDI devices as a table
- * with colums (MIDI Device, Card Name). */
-void print_midi_devices(void);
-
-/* Return the name of the given RME output, for logging purposes. */
-const char *get_output_name(unsigned char chRMEOutput);
-
 /* Convert the given dB value to a volume value (in [VOL_MIN, VOL_MAX]),
  * with a linear mapping, rounding to the nearest volume value.
  *
@@ -63,6 +45,20 @@ double convert_sysex_bytes_to_db(
     unsigned char chLow
 );
 
+/* Ensure that szMIDIDevice holds a valid MIDI device (e.g., "hw:0,0,0")
+ * for the card with number iCardNumber.
+ *
+ * On input, szMIDIDevice is the MIDI device or MIDI_DEVICE_AUTODETECT:
+ * in the latter case, it is replaced by the first MIDI device
+ * of the card, if any. szMIDIDevice must be a buffer
+ * of MIDI_DEVICE_MAX_LENGTH bytes.
+ *
+ * Return ERR_OK if a valid MIDI device is found, or an error otherwise. */
+int ensure_midi_device(char *szMIDIDevice, int iCardNumber);
+
+/* Return the name of the given RME output, for logging purposes. */
+const char *get_output_name(unsigned char chRMEOutput);
+
 /* Return true if sending the given volume value (in [VOL_MIN, VOL_MAX])
  * to the RME ADI-2 device would set exactly the given dB value,
  * at the 0.1 dB resolution of the device, and false otherwise.
@@ -76,15 +72,9 @@ int is_volume_control_value_at_db(
     double dVolumeMaxDB
 );
 
-/* Send control value as volume to ADI-2 */
-int send_volume(
-    snd_rawmidi_t *midi,
-    unsigned char chRMEDeviceID,
-    unsigned char chRMEOutput,
-    int iValue,
-    double dVolumeMinDB,
-    double dVolumeMaxDB
-);
+/* Print the list of MIDI devices as a table
+ * with colums (MIDI Device, Card Name). */
+void print_midi_devices(void);
 
 /* Send mute on/off command to ADI-2 via MIDI SysEx */
 int send_mute(
@@ -102,6 +92,16 @@ int send_mute(
 int send_request_all_settings(
     snd_rawmidi_t *midi,
     unsigned char chRMEDeviceID
+);
+
+/* Send control value as volume to ADI-2 */
+int send_volume(
+    snd_rawmidi_t *midi,
+    unsigned char chRMEDeviceID,
+    unsigned char chRMEOutput,
+    int iValue,
+    double dVolumeMinDB,
+    double dVolumeMaxDB
 );
 
 #endif /* MIDI_HELPERS_H guard */

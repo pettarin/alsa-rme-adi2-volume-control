@@ -48,15 +48,15 @@ extern const size_t DEVICE_FAMILIES_COUNT;
  * and false otherwise. */
 int device_name_is_autodetect(const char *szDeviceName);
 
+/* Return the device family with the given device ID,
+ * or NULL if no such family exists. */
+const RMEDeviceFamily *find_device_family_by_id(int iDeviceID);
+
 /* Return the device family with the given (exact) name,
  * or NULL if no such family exists. */
 const RMEDeviceFamily *find_device_family_by_name(
     const char *szDeviceName
 );
-
-/* Return the device family with the given device ID,
- * or NULL if no such family exists. */
-const RMEDeviceFamily *find_device_family_by_id(int iDeviceID);
 
 /* Return the device family with the given probe order,
  * or NULL if no such family exists. */

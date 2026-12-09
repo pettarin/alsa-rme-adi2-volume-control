@@ -21,6 +21,32 @@
 
 #include <stddef.h>     /* for size_t */
 
+/* Parse the string szValue as a finite double,
+ * storing it in *pdResult.
+ *
+ * Return true if szValue is a valid finite number,
+ * and false otherwise, in which case *pdResult is not modified.
+ * The empty string, leading whitespace, trailing characters
+ * after the number (e.g., "-50x"), "inf", "nan", and values
+ * that overflow a double are all rejected.
+ *
+ * NOTE: szValue is not modified, so it can be optarg itself;
+ *       there is no need to copy it into a temporary buffer. */
+int parse_finite_double(const char *szValue, double *pdResult);
+
+/* Parse the string szValue as an integer in the given base
+ * (as in strtol: 10 for decimal, 0 to also accept the 0x and 0 prefixes),
+ * storing it in *piResult.
+ *
+ * Return true if szValue is a valid integer that fits in an int,
+ * and false otherwise, in which case *piResult is not modified.
+ * The empty string, leading whitespace, and trailing characters
+ * after the number (e.g., "12abc") are all rejected.
+ *
+ * NOTE: szValue is not modified, so it can be optarg itself;
+ *       there is no need to copy it into a temporary buffer. */
+int parse_integer(const char *szValue, int iBase, int *piResult);
+
 /* Copy at most (cbDest - 1) bytes of szSrc into szDest,
  * always setting the NUL terminator on the last byte of szDest.
  *
@@ -46,31 +72,5 @@ void safe_strncpy(char *szDest, const char *szSrc, size_t cbDest);
  *       define it here, with the same behavior,
  *       instead of depending on the latter. */
 char *safe_strnstr(const char *haystack, const char *needle, size_t len);
-
-/* Parse the string szValue as an integer in the given base
- * (as in strtol: 10 for decimal, 0 to also accept the 0x and 0 prefixes),
- * storing it in *piResult.
- *
- * Return true if szValue is a valid integer that fits in an int,
- * and false otherwise, in which case *piResult is not modified.
- * The empty string, leading whitespace, and trailing characters
- * after the number (e.g., "12abc") are all rejected.
- *
- * NOTE: szValue is not modified, so it can be optarg itself;
- *       there is no need to copy it into a temporary buffer. */
-int parse_integer(const char *szValue, int iBase, int *piResult);
-
-/* Parse the string szValue as a finite double,
- * storing it in *pdResult.
- *
- * Return true if szValue is a valid finite number,
- * and false otherwise, in which case *pdResult is not modified.
- * The empty string, leading whitespace, trailing characters
- * after the number (e.g., "-50x"), "inf", "nan", and values
- * that overflow a double are all rejected.
- *
- * NOTE: szValue is not modified, so it can be optarg itself;
- *       there is no need to copy it into a temporary buffer. */
-int parse_finite_double(const char *szValue, double *pdResult);
 
 #endif /* STRING_HELPERS_H guard */

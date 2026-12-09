@@ -16,45 +16,26 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <stdio.h>                                          /* for fprintf(), snprintf(), stdout */
-#include <stdlib.h>                                         /* for free() */
-#include <string.h>                                         /* for memset(), strerror() */
-#include <errno.h>                                          /* for errno, EWOULDBLOCK */
-#include <poll.h>                                           /* for struct pollfd */
-#include <sys/file.h>                                       /* for flock() */
-#include <alsa/asoundlib.h>                                 /* for snd_card*, snd_ctl* */
+#include <stdio.h>                          /* for fprintf(), snprintf(), stdout */
+#include <stdlib.h>                         /* for free() */
+#include <string.h>                         /* for memset(), strerror() */
+#include <errno.h>                          /* for errno, EWOULDBLOCK */
+#include <poll.h>                           /* for struct pollfd */
+#include <sys/file.h>                       /* for flock() */
+#include <alsa/asoundlib.h>                 /* for snd_card*, snd_ctl* */
 
-#include "type-helpers.h"                                   /* boolean values */
-#include "error-helpers.h"                                  /* error codes */
-#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
-#include "log-helpers.h"                                    /* log helpers */
-#include "rme-devices.h"                                    /* RME device family helpers */
-#include "string-helpers.h"                                 /* string helpers */
-#include "alsa-helpers.h"                                   /* ALSA card helpers */
+#include "type-helpers.h"                   /* boolean values */
+#include "error-helpers.h"                  /* error codes */
+#include "alsa-rme-adi2-volume-control.h"   /* service constants and macros */
+#include "log-helpers.h"                    /* log helpers */
+#include "rme-devices.h"                    /* RME device family helpers */
+#include "string-helpers.h"                 /* string helpers */
+#include "alsa-helpers.h"                   /* ALSA card helpers */
 
 
 /* *************************************************************************
- * ALSA card helpers
+ * Static functions
  * ************************************************************************* */
-
-/* Print the list of cards as a table with colums (Index, ID, Name). */
-void print_cards(void) {
-    int iCard = -1;
-    char *szCardName;
-
-    fprintf(stdout, "Index\tID\tName\n");
-    while ((! ERR_ALSA_CODE_IS_ERROR(snd_card_next(&iCard))) && (iCard >= 0)) {
-        if (ERR_ALSA_CODE_IS_ERROR(snd_card_get_name(iCard, &szCardName))) {
-            /* ignore error and continue looping over the available cards */
-            continue;
-        }
-        if (szCardName == NULL) {
-            continue;
-        }
-        fprintf(stdout, "%d\thw:%d\t%s\n", iCard, iCard, szCardName);
-        free(szCardName);
-    }
-}
 
 /* Find the card number of a card whose name contains the given query string,
  * returning it.
@@ -141,6 +122,50 @@ static int find_card_for_device_family(
         pFamily->szDeviceName
     );
     return BOOL_TRUE;
+}
+
+/* Determine the card number if the user did not specify it explicitly,
+ * searching for a card whose name matches the device ID.
+ *
+ * On input, *piDeviceID is the device ID
+ * and *piCardNumber is the card number or CARD_NUMBER_NOT_SET.
+ * On output, if the card was searched for and found,
+ * *piCardNumber is set to its number, and szDeviceName
+ * to the name of the family of the device;
+ * szDeviceName must be a buffer of DEVICE_NAME_MAX_LENGTH bytes.
+ *
+ * Return true if a matching card is found; otherwise return false. */
+static int ensure_card_number_is_set(
+    int *piDeviceID,
+    int *piCardNumber,
+    char *szDeviceName
+) {
+    const RMEDeviceFamily *pFamily = NULL;
+
+    if (*piCardNumber != CARD_NUMBER_NOT_SET) {
+        log_verbose(
+            "ALSA card number '%d' explicitly specified by the user "
+            "or already determined",
+            *piCardNumber
+        );
+        return BOOL_TRUE;
+    }
+
+    pFamily = find_device_family_by_id(*piDeviceID);
+    if (pFamily == NULL) {
+        log_verbose(
+            "Device ID has unsupported value '%d'",
+            *piDeviceID
+        );
+        return BOOL_FALSE;
+    }
+
+    return find_card_for_device_family(
+        pFamily,
+        piDeviceID,
+        piCardNumber,
+        szDeviceName
+    );
 }
 
 /* Return the device family matching the name of the ALSA card iCard,
@@ -327,69 +352,11 @@ static int ensure_device_id_is_set(
     return BOOL_FALSE;
 }
 
-/* Determine the card number if the user did not specify it explicitly,
- * searching for a card whose name matches the device ID.
- *
- * On input, *piDeviceID is the device ID
- * and *piCardNumber is the card number or CARD_NUMBER_NOT_SET.
- * On output, if the card was searched for and found,
- * *piCardNumber is set to its number, and szDeviceName
- * to the name of the family of the device;
- * szDeviceName must be a buffer of DEVICE_NAME_MAX_LENGTH bytes.
- *
- * Return true if a matching card is found; otherwise return false. */
-static int ensure_card_number_is_set(
-    int *piDeviceID,
-    int *piCardNumber,
-    char *szDeviceName
-) {
-    const RMEDeviceFamily *pFamily = NULL;
 
-    if (*piCardNumber != CARD_NUMBER_NOT_SET) {
-        log_verbose(
-            "ALSA card number '%d' explicitly specified by the user "
-            "or already determined",
-            *piCardNumber
-        );
-        return BOOL_TRUE;
-    }
+/* *************************************************************************
+ * Non-static functions
+ * ************************************************************************* */
 
-    pFamily = find_device_family_by_id(*piDeviceID);
-    if (pFamily == NULL) {
-        log_verbose(
-            "Device ID has unsupported value '%d'",
-            *piDeviceID
-        );
-        return BOOL_FALSE;
-    }
-
-    return find_card_for_device_family(
-        pFamily,
-        piDeviceID,
-        piCardNumber,
-        szDeviceName
-    );
-}
-
-/* Determine the device ID and card number
- * if the user did not specify them.
- *
- * See the two helper functions:
- *
- * - ensure_device_id_is_set()
- * - ensure_card_number_is_set()
- *
- * for the details of the probing.
- *
- * On input, *piDeviceID is the device ID or DEVICE_ID_NOT_SET,
- * *piCardNumber is the card number or CARD_NUMBER_NOT_SET,
- * and szDeviceName is the device name or DEVICE_NAME_AUTODETECT.
- * On output, those not set are replaced by the values determined,
- * and szDeviceName by the name of the family of the device found;
- * szDeviceName must be a buffer of DEVICE_NAME_MAX_LENGTH bytes.
- *
- * Return ERR_OK if both the device ID and the card number
- * could be determined, otherwise return an error. */
 int ensure_device_id_and_card_number(
     int *piDeviceID,
     int *piCardNumber,
@@ -423,27 +390,6 @@ int ensure_device_id_and_card_number(
     return ERR_OK;
 }
 
-/* Set the card hw string szCardHw (e.g., "hw:1")
- * from the card number iCardNumber.
- *
- * szCardHw must be a buffer of CARD_HW_MAX_LENGTH bytes. */
-void set_card_hw_string(char *szCardHw, int iCardNumber) {
-    snprintf(
-        szCardHw,
-        CARD_HW_MAX_LENGTH,
-        "hw:%d",
-        iCardNumber
-    );
-}
-
-/* Acquire an exclusive lock on the control device of the card,
- * so that only one instance at a time works on its control elements.
- * The lock is advisory: it does not affect other programs using the card.
- * It is released when ctl is closed or when the process ends.
- *
- * Return ERR_OK if the lock was acquired, or if it could not be attempted
- * (in the latter case a message is logged and the program runs without the lock);
- * return ERR_ERROR_CARD_LOCKED if another instance holds the lock. */
 int lock_card(snd_ctl_t *ctl) {
     struct pollfd stPollDescriptor;
 
@@ -473,4 +419,31 @@ int lock_card(snd_ctl_t *ctl) {
         ;
     }
     return ERR_OK;
+}
+
+void print_cards(void) {
+    int iCard = -1;
+    char *szCardName;
+
+    fprintf(stdout, "Index\tID\tName\n");
+    while ((! ERR_ALSA_CODE_IS_ERROR(snd_card_next(&iCard))) && (iCard >= 0)) {
+        if (ERR_ALSA_CODE_IS_ERROR(snd_card_get_name(iCard, &szCardName))) {
+            /* ignore error and continue looping over the available cards */
+            continue;
+        }
+        if (szCardName == NULL) {
+            continue;
+        }
+        fprintf(stdout, "%d\thw:%d\t%s\n", iCard, iCard, szCardName);
+        free(szCardName);
+    }
+}
+
+void set_card_hw_string(char *szCardHw, int iCardNumber) {
+    snprintf(
+        szCardHw,
+        CARD_HW_MAX_LENGTH,
+        "hw:%d",
+        iCardNumber
+    );
 }

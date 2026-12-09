@@ -16,21 +16,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <stdio.h>                                          /* for fopen, fread, snprintf, etc. */
-#include <stdlib.h>                                         /* for malloc, free */
-#include <string.h>                                         /* for strlen, strchr, strerror */
-#include <errno.h>                                          /* for errno */
-#include <getopt.h>                                         /* for struct option, no_argument */
-#include <cJSON.h>                                          /* for cJSON* */
+#include <stdio.h>                  /* for fopen, fread, snprintf, etc. */
+#include <stdlib.h>                 /* for malloc, free */
+#include <string.h>                 /* for strlen, strchr, strerror */
+#include <errno.h>                  /* for errno */
+#include <getopt.h>                 /* for struct option, no_argument */
+#include <cJSON.h>                  /* for cJSON* */
 
-#include "type-helpers.h"                                   /* boolean values */
-#include "error-helpers.h"                                  /* error codes */
-#include "log-helpers.h"                                    /* log helpers */
-#include "configuration-file.h"                             /* JSON configuration file helpers */
+#include "type-helpers.h"           /* boolean values */
+#include "error-helpers.h"          /* error codes */
+#include "log-helpers.h"            /* log helpers */
+#include "configuration-file.h"     /* JSON configuration file helpers */
 
 
 /* *************************************************************************
- * JSON configuration file helpers
+ * Static functions
  * ************************************************************************* */
 
 /* Apply one "key": value member read from a configuration file.
@@ -187,31 +187,11 @@ static char *read_configuration_file(const char *szPath) {
     return pchBuffer;
 }
 
-/* Load the configuration file with the given path (absolute,
- * or relative to the current working directory), applying
- * the options that it sets by calling pfnApplyOption for each of them.
- *
- * The file is a JSON object whose members are the sections;
- * each section is a JSON object whose members are the options.
- * The sections only group the options: their names are not checked.
- *
- * The key of an option is its long name in pLongOptions (a table
- * ending with an all-zero entry, as for getopt_long), with '_'
- * in place of '-'. A null value leaves the option alone,
- * whatever the option is. Otherwise, the value must be:
- * - true or false for an option that takes no value,
- *   which is applied if true and left alone if false;
- * - true or false for an option that takes a boolean value (0 or 1),
- *   i.e., whose short form is in szShortOptionsBoolean;
- * - a number or a string for any other option: its text is applied
- *   as the value of the option on the command line would be.
- * The options whose short form is in szShortOptionsNotInFile
- * cannot be set in a configuration file.
- *
- * pContext is passed to pfnApplyOption as it is.
- *
- * Return ERR_OK on success; otherwise, log an error
- * and return ERR_ERROR_INVALID_ARGUMENT. */
+
+/* *************************************************************************
+ * Non-static functions
+ * ************************************************************************* */
+
 int load_configuration_file(
     const char *szPath,
     const struct option *pLongOptions,

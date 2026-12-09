@@ -16,24 +16,73 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <stdio.h>                                          /* for fprintf(), snprintf(), stdout */
-#include <stdlib.h>                                         /* for free() */
-#include <string.h>                                         /* for strncmp() */
-#include <math.h>                                           /* for lround() */
-#include <alsa/asoundlib.h>                                 /* for snd* */
+#include <stdio.h>                          /* for fprintf(), snprintf(), stdout */
+#include <stdlib.h>                         /* for free() */
+#include <string.h>                         /* for strncmp() */
+#include <math.h>                           /* for lround() */
+#include <alsa/asoundlib.h>                 /* for snd* */
 
-#include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
-#include "type-helpers.h"                                   /* boolean values */
-#include "error-helpers.h"                                  /* error codes */
-#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
-#include "log-helpers.h"                                    /* log helpers */
-#include "string-helpers.h"                                 /* string helpers */
-#include "midi-helpers.h"                                   /* MIDI helpers */
+#include "rme-adi2.h"                       /* RME ADI-2 specific constants */
+#include "type-helpers.h"                   /* boolean values */
+#include "error-helpers.h"                  /* error codes */
+#include "alsa-rme-adi2-volume-control.h"   /* service constants and macros */
+#include "log-helpers.h"                    /* log helpers */
+#include "string-helpers.h"                 /* string helpers */
+#include "midi-helpers.h"                   /* MIDI helpers */
 
 
 /* *************************************************************************
- * MIDI helpers
+ * Static functions
  * ************************************************************************* */
+
+/* Convert the given volume value in dB to the corresponding raw value,
+ * in units of 0.1 dB and limited to the range allowed by the device,
+ * that is sent to the RME ADI-2 device to set that volume. */
+static int convert_db_value_to_raw_volume(double dValueDB) {
+    int raw = (
+        RME_VALUE_RAW_VOLUME_OFFSET
+        + (int)lround(dValueDB * RME_VALUE_RAW_VOLUME_MULTIPLIER)
+    );
+
+    /* Ensure the raw value is in the allowed range */
+    if (raw < RME_VALUE_RAW_VOLUME_MIN) {
+        raw = RME_VALUE_RAW_VOLUME_MIN;
+    }
+    if (raw > RME_VALUE_RAW_VOLUME_MAX) {
+        raw = RME_VALUE_RAW_VOLUME_MAX;
+    }
+    return raw;
+}
+
+/* Convert the given volume value in dB to the corresponding two bytes
+ * that can be sent to the RME ADI-2 device via MIDI SysEx
+ * to set that volume. */
+static void convert_db_value_to_sysex_bytes(
+    double dValueDB,
+    unsigned char *pchHigh,
+    unsigned char *pchLow
+) {
+    int raw = convert_db_value_to_raw_volume(dValueDB);
+
+    /* Assign to the two byte output arguments.
+     *
+     * NOTE: the following masks are CORRECT,
+     *       in particular the computation of pchHigh:
+     *       positive dB values wrap to 00 xx
+     *       as the 12-bit encoding requires. */
+    *pchHigh = (raw >> 7) & RME_PARAM_VALUE_HIGH_MASK;
+    *pchLow = raw & RME_PARAM_VALUE_LOW_MASK;
+}
+
+/* Convert the given volume value (in [VOL_MIN, VOL_MAX])
+ * to a dB value (in [dVolumeMinDB, dVolumeMaxDB]), with a linear mapping. */
+static double convert_volume_control_value_to_db(
+    int iVolume,
+    double dVolumeMinDB,
+    double dVolumeMaxDB
+) {
+    return dVolumeMinDB + ((dVolumeMaxDB - dVolumeMinDB) * iVolume) / VOL_MAX;
+}
 
 /* Check if the given szMIDIDevice can be opened:
  * if so, return true; otherwise return false. */
@@ -129,197 +178,6 @@ cleanup:
     return bFound;
 }
 
-/* Ensure that szMIDIDevice holds a valid MIDI device (e.g., "hw:0,0,0")
- * for the card with number iCardNumber.
- *
- * On input, szMIDIDevice is the MIDI device or MIDI_DEVICE_AUTODETECT:
- * in the latter case, it is replaced by the first MIDI device
- * of the card, if any. szMIDIDevice must be a buffer
- * of MIDI_DEVICE_MAX_LENGTH bytes.
- *
- * Return ERR_OK if a valid MIDI device is found, or an error otherwise. */
-int ensure_midi_device(char *szMIDIDevice, int iCardNumber) {
-    if (
-        strncmp(
-            szMIDIDevice,
-            MIDI_DEVICE_AUTODETECT,
-            MIDI_DEVICE_MAX_LENGTH
-        ) != 0
-    ) {
-        log_verbose(
-            "Check if MIDI device '%s' for card number '%d' is valid",
-            szMIDIDevice,
-            iCardNumber
-        );
-
-        if (BOOL_IS_TRUE(is_valid_midi_device(szMIDIDevice))) {
-            return ERR_OK;
-        }
-
-        return ERR_ERROR_GENERIC;
-    }
-
-    log_verbose(
-        "Autodetect MIDI device for card number '%d'",
-        iCardNumber
-    );
-    if (BOOL_IS_TRUE(probe_midi_devices_for_card(
-        iCardNumber,
-        NULL,
-        BOOL_TRUE,
-        szMIDIDevice,
-        MIDI_DEVICE_MAX_LENGTH
-    ))) {
-        return ERR_OK;
-    }
-
-    return ERR_ERROR_GENERIC;
-}
-
-/* Print the list of MIDI devices as a table
- * with colums (MIDI Device, Card Name). */
-void print_midi_devices(void) {
-    int iCard = -1;
-    char *szCardName;
-
-    fprintf(stdout, "MIDI Device\tCard Name\n");
-    while ((! ERR_ALSA_CODE_IS_ERROR(snd_card_next(&iCard))) && (iCard >= 0)) {
-        if (ERR_ALSA_CODE_IS_ERROR(snd_card_get_name(iCard, &szCardName))) {
-            /* ignore error and continue looping over the available cards */
-            continue;
-        }
-        if (szCardName == NULL) {
-            continue;
-        }
-        probe_midi_devices_for_card(iCard, szCardName, BOOL_FALSE, NULL, 0);
-        free(szCardName);
-    }
-}
-
-/* Return the name of the given RME output, for logging purposes. */
-const char *get_output_name(unsigned char chRMEOutput) {
-    return (chRMEOutput == RME_PARAM_LINE) ? "line12" : "phones34";
-}
-
-/* Convert the given volume value (in [VOL_MIN, VOL_MAX])
- * to a dB value (in [dVolumeMinDB, dVolumeMaxDB]), with a linear mapping. */
-static double convert_volume_control_value_to_db(
-    int iVolume,
-    double dVolumeMinDB,
-    double dVolumeMaxDB
-) {
-    return dVolumeMinDB + ((dVolumeMaxDB - dVolumeMinDB) * iVolume) / VOL_MAX;
-}
-
-/* Convert the given dB value to a volume value (in [VOL_MIN, VOL_MAX]),
- * with a linear mapping, rounding to the nearest volume value.
- *
- * This is the inverse of convert_volume_control_value_to_db();
- * dB values below dVolumeMinDB or above dVolumeMaxDB
- * are mapped to VOL_MIN or VOL_MAX, respectively. */
-int convert_db_to_volume_control_value(
-    double dValueDB,
-    double dVolumeMinDB,
-    double dVolumeMaxDB
-) {
-    long lVolume = lround(
-        ((dValueDB - dVolumeMinDB) * VOL_MAX) / (dVolumeMaxDB - dVolumeMinDB)
-    );
-
-    if (lVolume < VOL_MIN) {
-        return VOL_MIN;
-    }
-    if (lVolume > VOL_MAX) {
-        return VOL_MAX;
-    }
-    return (int)lVolume;
-}
-
-/* Convert the given volume value in dB to the corresponding raw value,
- * in units of 0.1 dB and limited to the range allowed by the device,
- * that is sent to the RME ADI-2 device to set that volume. */
-static int convert_db_value_to_raw_volume(double dValueDB) {
-    int raw = (
-        RME_VALUE_RAW_VOLUME_OFFSET
-        + (int)lround(dValueDB * RME_VALUE_RAW_VOLUME_MULTIPLIER)
-    );
-
-    /* Ensure the raw value is in the allowed range */
-    if (raw < RME_VALUE_RAW_VOLUME_MIN) {
-        raw = RME_VALUE_RAW_VOLUME_MIN;
-    }
-    if (raw > RME_VALUE_RAW_VOLUME_MAX) {
-        raw = RME_VALUE_RAW_VOLUME_MAX;
-    }
-    return raw;
-}
-
-/* Convert the given volume value in dB to the corresponding two bytes
- * that can be sent to the RME ADI-2 device via MIDI SysEx
- * to set that volume. */
-static void convert_db_value_to_sysex_bytes(
-    double dValueDB,
-    unsigned char *pchHigh,
-    unsigned char *pchLow
-) {
-    int raw = convert_db_value_to_raw_volume(dValueDB);
-
-    /* Assign to the two byte output arguments.
-     *
-     * NOTE: the following masks are CORRECT,
-     *       in particular the computation of pchHigh:
-     *       positive dB values wrap to 00 xx
-     *       as the 12-bit encoding requires. */
-    *pchHigh = (raw >> 7) & RME_PARAM_VALUE_HIGH_MASK;
-    *pchLow = raw & RME_PARAM_VALUE_LOW_MASK;
-}
-
-/* Convert the two value bytes of a volume parameter,
- * as sent by the RME ADI-2 device via MIDI SysEx,
- * to the corresponding volume value in dB.
- *
- * This is the inverse of convert_db_value_to_sysex_bytes(),
- * except that the value is not limited to the range allowed
- * when setting the volume. */
-double convert_sysex_bytes_to_db(
-    unsigned char chHigh,
-    unsigned char chLow
-) {
-    int raw = (
-        ((chHigh & RME_PARAM_VALUE_HIGH_MASK) << 7) |
-        (chLow & RME_PARAM_VALUE_LOW_MASK)
-    );
-
-    /* The value is a 12-bit two's complement integer:
-     * the upper half of the 12-bit range holds the negative values */
-    if (raw >= (RME_VALUE_RAW_VOLUME_OFFSET / 2)) {
-        raw -= RME_VALUE_RAW_VOLUME_OFFSET;
-    }
-    return (double)raw / RME_VALUE_RAW_VOLUME_MULTIPLIER;
-}
-
-/* Return true if sending the given volume value (in [VOL_MIN, VOL_MAX])
- * to the RME ADI-2 device would set exactly the given dB value,
- * at the 0.1 dB resolution of the device, and false otherwise.
- *
- * In other words: return true if a device whose volume is dValueDB
- * already is where the volume value iVolume would put it. */
-int is_volume_control_value_at_db(
-    int iVolume,
-    double dValueDB,
-    double dVolumeMinDB,
-    double dVolumeMaxDB
-) {
-    int iRawOfVolume = convert_db_value_to_raw_volume(
-        convert_volume_control_value_to_db(iVolume, dVolumeMinDB, dVolumeMaxDB)
-    );
-    int iRawOfValueDB = (
-        RME_VALUE_RAW_VOLUME_OFFSET
-        + (int)lround(dValueDB * RME_VALUE_RAW_VOLUME_MULTIPLIER)
-    );
-    return (iRawOfVolume == iRawOfValueDB) ? BOOL_TRUE : BOOL_FALSE;
-}
-
 /* Send an absolute dB level to ADI-2 via MIDI SysEx */
 static int send_db(
     snd_rawmidi_t *midi,
@@ -377,44 +235,122 @@ static int send_db(
     return ERR_OK;
 }
 
-/* Send control value as volume to ADI-2 */
-int send_volume(
-    snd_rawmidi_t *midi,
-    unsigned char chRMEDeviceID,
-    unsigned char chRMEOutput,
-    int iValue,
+
+/* *************************************************************************
+ * Non-static functions
+ * ************************************************************************* */
+
+int convert_db_to_volume_control_value(
+    double dValueDB,
     double dVolumeMinDB,
     double dVolumeMaxDB
 ) {
-    double dValueDB = 0;
-    int iRet = ERR_OK;
-
-    dValueDB = convert_volume_control_value_to_db(
-        iValue,
-        dVolumeMinDB,
-        dVolumeMaxDB
+    long lVolume = lround(
+        ((dValueDB - dVolumeMinDB) * VOL_MAX) / (dVolumeMaxDB - dVolumeMinDB)
     );
-    iRet = send_db(midi, chRMEDeviceID, chRMEOutput, dValueDB);
-    if (ERR_CODE_IS_OK(iRet)) {
-        log_info(
-            "SET volume %d == %.1f dB on %s",
-            iValue,
-            dValueDB,
-            get_output_name(chRMEOutput)
-        );
-    } else {
-        log_error(
-            "SET volume %d == %0.1f dB on %s failed: error %d",
-            iValue,
-            dValueDB,
-            get_output_name(chRMEOutput),
-            iRet
-        );
+
+    if (lVolume < VOL_MIN) {
+        return VOL_MIN;
     }
-    return iRet;
+    if (lVolume > VOL_MAX) {
+        return VOL_MAX;
+    }
+    return (int)lVolume;
 }
 
-/* Send mute on/off command to ADI-2 via MIDI SysEx */
+double convert_sysex_bytes_to_db(
+    unsigned char chHigh,
+    unsigned char chLow
+) {
+    int raw = (
+        ((chHigh & RME_PARAM_VALUE_HIGH_MASK) << 7) |
+        (chLow & RME_PARAM_VALUE_LOW_MASK)
+    );
+
+    /* The value is a 12-bit two's complement integer:
+     * the upper half of the 12-bit range holds the negative values */
+    if (raw >= (RME_VALUE_RAW_VOLUME_OFFSET / 2)) {
+        raw -= RME_VALUE_RAW_VOLUME_OFFSET;
+    }
+    return (double)raw / RME_VALUE_RAW_VOLUME_MULTIPLIER;
+}
+
+int ensure_midi_device(char *szMIDIDevice, int iCardNumber) {
+    if (
+        strncmp(
+            szMIDIDevice,
+            MIDI_DEVICE_AUTODETECT,
+            MIDI_DEVICE_MAX_LENGTH
+        ) != 0
+    ) {
+        log_verbose(
+            "Check if MIDI device '%s' for card number '%d' is valid",
+            szMIDIDevice,
+            iCardNumber
+        );
+
+        if (BOOL_IS_TRUE(is_valid_midi_device(szMIDIDevice))) {
+            return ERR_OK;
+        }
+
+        return ERR_ERROR_GENERIC;
+    }
+
+    log_verbose(
+        "Autodetect MIDI device for card number '%d'",
+        iCardNumber
+    );
+    if (BOOL_IS_TRUE(probe_midi_devices_for_card(
+        iCardNumber,
+        NULL,
+        BOOL_TRUE,
+        szMIDIDevice,
+        MIDI_DEVICE_MAX_LENGTH
+    ))) {
+        return ERR_OK;
+    }
+
+    return ERR_ERROR_GENERIC;
+}
+
+const char *get_output_name(unsigned char chRMEOutput) {
+    return (chRMEOutput == RME_PARAM_LINE) ? "line12" : "phones34";
+}
+
+int is_volume_control_value_at_db(
+    int iVolume,
+    double dValueDB,
+    double dVolumeMinDB,
+    double dVolumeMaxDB
+) {
+    int iRawOfVolume = convert_db_value_to_raw_volume(
+        convert_volume_control_value_to_db(iVolume, dVolumeMinDB, dVolumeMaxDB)
+    );
+    int iRawOfValueDB = (
+        RME_VALUE_RAW_VOLUME_OFFSET
+        + (int)lround(dValueDB * RME_VALUE_RAW_VOLUME_MULTIPLIER)
+    );
+    return (iRawOfVolume == iRawOfValueDB) ? BOOL_TRUE : BOOL_FALSE;
+}
+
+void print_midi_devices(void) {
+    int iCard = -1;
+    char *szCardName;
+
+    fprintf(stdout, "MIDI Device\tCard Name\n");
+    while ((! ERR_ALSA_CODE_IS_ERROR(snd_card_next(&iCard))) && (iCard >= 0)) {
+        if (ERR_ALSA_CODE_IS_ERROR(snd_card_get_name(iCard, &szCardName))) {
+            /* ignore error and continue looping over the available cards */
+            continue;
+        }
+        if (szCardName == NULL) {
+            continue;
+        }
+        probe_midi_devices_for_card(iCard, szCardName, BOOL_FALSE, NULL, 0);
+        free(szCardName);
+    }
+}
+
 int send_mute(
     snd_rawmidi_t *midi,
     unsigned char chRMEDeviceID,
@@ -474,11 +410,6 @@ int send_mute(
     return ERR_OK;
 }
 
-/* Send the "send all settings" request to ADI-2 via MIDI SysEx.
- *
- * The device answers with several MIDI SysEx messages carrying
- * all its parameters, including the volume and the mute state
- * of its outputs, in the same 3-byte containers used to set them. */
 int send_request_all_settings(
     snd_rawmidi_t *midi,
     unsigned char chRMEDeviceID
@@ -522,4 +453,40 @@ int send_request_all_settings(
         return ERR_ERROR_GENERIC;
     }
     return ERR_OK;
+}
+
+int send_volume(
+    snd_rawmidi_t *midi,
+    unsigned char chRMEDeviceID,
+    unsigned char chRMEOutput,
+    int iValue,
+    double dVolumeMinDB,
+    double dVolumeMaxDB
+) {
+    double dValueDB = 0;
+    int iRet = ERR_OK;
+
+    dValueDB = convert_volume_control_value_to_db(
+        iValue,
+        dVolumeMinDB,
+        dVolumeMaxDB
+    );
+    iRet = send_db(midi, chRMEDeviceID, chRMEOutput, dValueDB);
+    if (ERR_CODE_IS_OK(iRet)) {
+        log_info(
+            "SET volume %d == %.1f dB on %s",
+            iValue,
+            dValueDB,
+            get_output_name(chRMEOutput)
+        );
+    } else {
+        log_error(
+            "SET volume %d == %0.1f dB on %s failed: error %d",
+            iValue,
+            dValueDB,
+            get_output_name(chRMEOutput),
+            iRet
+        );
+    }
+    return iRet;
 }

@@ -19,18 +19,18 @@
 #ifndef LOG_HELPERS_H
 #define LOG_HELPERS_H
 
-/* Enable (true) or disable (false) the verbose log,
- * i.e., the messages logged with log_verbose().
- * The verbose log is disabled until this function is called. */
-void log_set_verbose(int bVerbose);
+/* Log an error message to stderr. */
+__attribute__((format(printf, 1, 2)))
+void log_error(const char *fmt, ...);
 
 /* Log an information message to stdout. */
 __attribute__((format(printf, 1, 2)))
 void log_info(const char *fmt, ...);
 
-/* Log an error message to stderr. */
-__attribute__((format(printf, 1, 2)))
-void log_error(const char *fmt, ...);
+/* Enable (true) or disable (false) the verbose log,
+ * i.e., the messages logged with log_verbose().
+ * The verbose log is disabled until this function is called. */
+void log_set_verbose(int bVerbose);
 
 /* Log a debug message to stdout, only if the verbose log is enabled. */
 __attribute__((format(printf, 1, 2)))

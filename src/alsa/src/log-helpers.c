@@ -16,39 +16,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <stdio.h>                                          /* for fprintf(), vfprintf(), stderr, stdout */
-#include <stdarg.h>                                         /* for va_list */
+#include <stdio.h>          /* for fprintf(), vfprintf(), stderr, stdout */
+#include <stdarg.h>         /* for va_list */
 
-#include "type-helpers.h"                                   /* boolean values */
-#include "log-helpers.h"                                    /* log helpers */
+#include "type-helpers.h"   /* boolean values */
+#include "log-helpers.h"    /* log helpers */
 
-
-/* *************************************************************************
- * Log helpers
- * ************************************************************************* */
 
 /* Flag tracking whether the verbose log is enabled or not */
 static int gbVerboseLog = BOOL_FALSE;
 
-/* Enable (true) or disable (false) the verbose log,
- * i.e., the messages logged with log_verbose(). */
-void log_set_verbose(int bVerbose) {
-    gbVerboseLog = BOOL_IS_TRUE(bVerbose) ? BOOL_TRUE : BOOL_FALSE;
-}
 
-/* Log an information message to stdout. */
-__attribute__((format(printf, 1, 2)))
-void log_info(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    fprintf(stdout, "[INFO] ");
-    vfprintf(stdout, fmt, ap);
-    fprintf(stdout, "\n");
-    fflush(stdout);
-    va_end(ap);
-}
+/* *************************************************************************
+ * Non-static functions
+ * ************************************************************************* */
 
-/* Log an error message to stderr. */
 __attribute__((format(printf, 1, 2)))
 void log_error(const char *fmt, ...) {
     va_list ap;
@@ -60,7 +42,21 @@ void log_error(const char *fmt, ...) {
     va_end(ap);
 }
 
-/* Log a debug message to stdout, only if the verbose log is enabled. */
+__attribute__((format(printf, 1, 2)))
+void log_info(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    fprintf(stdout, "[INFO] ");
+    vfprintf(stdout, fmt, ap);
+    fprintf(stdout, "\n");
+    fflush(stdout);
+    va_end(ap);
+}
+
+void log_set_verbose(int bVerbose) {
+    gbVerboseLog = BOOL_IS_TRUE(bVerbose) ? BOOL_TRUE : BOOL_FALSE;
+}
+
 __attribute__((format(printf, 1, 2)))
 void log_verbose(const char *fmt, ...) {
     if (BOOL_IS_FALSE(gbVerboseLog)) {

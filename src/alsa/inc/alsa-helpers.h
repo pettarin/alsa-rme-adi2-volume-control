@@ -21,9 +21,6 @@
 
 #include <alsa/asoundlib.h>     /* for snd_ctl_t */
 
-/* Print the list of cards as a table with colums (Index, ID, Name). */
-void print_cards(void);
-
 /* Determine the device ID and card number
  * if the user did not specify them.
  *
@@ -49,12 +46,6 @@ int ensure_device_id_and_card_number(
     char *szDeviceName
 );
 
-/* Set the card hw string szCardHw (e.g., "hw:1")
- * from the card number iCardNumber.
- *
- * szCardHw must be a buffer of CARD_HW_MAX_LENGTH bytes. */
-void set_card_hw_string(char *szCardHw, int iCardNumber);
-
 /* Acquire an exclusive lock on the control device of the card,
  * so that only one instance at a time works on its control elements.
  * The lock is advisory: it does not affect other programs using the card.
@@ -64,5 +55,14 @@ void set_card_hw_string(char *szCardHw, int iCardNumber);
  * (in the latter case a message is logged and the program runs without the lock);
  * return ERR_ERROR_CARD_LOCKED if another instance holds the lock. */
 int lock_card(snd_ctl_t *ctl);
+
+/* Print the list of cards as a table with colums (Index, ID, Name). */
+void print_cards(void);
+
+/* Set the card hw string szCardHw (e.g., "hw:1")
+ * from the card number iCardNumber.
+ *
+ * szCardHw must be a buffer of CARD_HW_MAX_LENGTH bytes. */
+void set_card_hw_string(char *szCardHw, int iCardNumber);
 
 #endif /* ALSA_HELPERS_H guard */
