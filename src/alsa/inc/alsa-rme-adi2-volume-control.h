@@ -81,4 +81,3 @@
 #define DEFAULT_PHONES34_VOLUME_MIN_DB              (-90.0)                             /* Default min volume, in dB, for phones 3/4 output */
 
 #endif /* ALSA_RME_ADI2_VOLUME_CONTROL_H guard */
-
