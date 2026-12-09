@@ -12,6 +12,7 @@ Creates ALSA mute and volume controls for RME ADI-2 devices.
 Options:
   -a, --add-db-metadata 0|1               Add dB metadata to the volume controls, so that mixers can display dB values (0=do not add, 1=add, default: 0)
   -b, --bound-device-volume 0|1           Bound the device volume to the min/max dB values (0=do not bound, 1=bound, default: 1)
+  -c, --configuration-file-path PATH      Read the options from the configuration file in JSON format located at the given path
   -C, --card-number INTEGER               Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones
   -d, --device-name STRING                RME device name (case sensitive, default: 'autodetect'); option --list-device-names prints the supported ones
   -D, --device-id INTEGER                 RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones
@@ -65,7 +66,7 @@ Examples:
 
 ```bash
 alsa-rme-adi2-volume-control --version
-alsa-rme-adi2-volume-control 1.2.0 (build 2026-12-01)
+alsa-rme-adi2-volume-control 4.0.0 (build 2026-12-10)
 ```
 
 ### Print The Exit Codes
@@ -347,13 +348,13 @@ specify the option `-i 0` / `--initialize-state-from-device 0`:
 alsa-rme-adi2-volume-control --initialize-state-from-device 0 --line12-volume 30
 ```
 
-Notes:
+#### Notes
 
-- a value that the device does not report within 2 seconds
+- A value that the device does not report within 2 seconds
   falls back to the corresponding option
   (`--line12-switch`, `--line12-volume`, `--phones34-switch`, or `--phones34-volume`),
-  which is then sent to the device, and a message is logged;
-- the volume of the device is left where it is,
+  which is then sent to the device, and a message is logged.
+- The volume of the device is left where it is,
   unless it is outside the configured minimum and maximum dB levels,
   or it falls between two ALSA values: by default,
   in those cases the volume shown by the ALSA control is sent to the device
@@ -388,19 +389,19 @@ the changes made on the device are then ignored.
 alsa-rme-adi2-volume-control --synchronize-state 0
 ```
 
-Notes:
+#### Notes
 
-- by default, the minimum and maximum dB levels also limit
+- By default, the minimum and maximum dB levels also limit
   the knob of the device, and a volume set on the device
   is rounded to the nearest ALSA value
   (see the sections on `--bound-device-volume`
-  and `--enforce-alsa-volume` below);
-- if the device switches its active output by itself
+  and `--enforce-alsa-volume` below).
+- If the device switches its active output by itself
   (e.g., when headphones are plugged in or unplugged),
   nothing changes in the ALSA controls;
   from then on, the volume knob of the device changes
-  the ALSA control of the output that became active;
-- if both an ALSA control and the device control
+  the ALSA control of the output that became active.
+- If both an ALSA control and the device control
   are changed at the very same time,
   the ALSA control might show the value reported by the device
   until the next change on either side.
@@ -414,45 +415,6 @@ Notes:
 > a MIDI sequencer client subscribed to the port, or a second instance
 > of the service run with `--no-lock-card`),
 > the service terminates with exit code `153`.
-
-### Ignore The Errors In The Monitor Loop
-
-By default, an error of the ALSA card or of the MIDI input
-terminates the service with one of the exit codes listed above
-(e.g., `165` or `166` if the device is reported as disconnected),
-so that systemd can start it again.
-
-To keep the service running instead, specify the options
-`--ignore-card-errors 1` (errors of the ALSA card) and/or
-`--ignore-midi-errors 1` (errors of the MIDI input):
-
-```bash
-alsa-rme-adi2-volume-control --ignore-card-errors 1 --ignore-midi-errors 1
-...
-[ERRO] The MIDI device was disconnected in the monitor loop (MIDI poll events: 0x0018)
-[ERRO] Ignoring MIDI error '-10' (--ignore-midi-errors 1)
-```
-
-Notes:
-
-- the error is still logged, followed by a line telling that it was ignored;
-- after an ignored error, the service waits one second before trying again:
-  if the error persists (e.g., the device was really disconnected
-  or powered off), the two lines above are logged once per second,
-  until the service is stopped;
-- only the errors that occur inside the monitor loop are ignored:
-  those that occur while the service is starting up are always fatal;
-- the removal of one of the ALSA control elements (exit code `158`)
-  and a failure while waiting for events (exit code `160`)
-  are always fatal;
-- `--ignore-midi-errors` has no effect if `--synchronize-state 0`
-  is specified, since the MIDI input is not read in the monitor loop.
-
-> [!WARNING]
-> These options are meant for troubleshooting.
-> With them, the service keeps running even if the device is gone
-> for good, and it is no longer restarted by systemd when
-> the device becomes available again.
 
 ### Bound The Device Volume
 
@@ -578,4 +540,126 @@ Simple mixer control 'Phones Output 3/4',0
   Limits: Playback 0 - 100
   Mono: Playback 50 [50%] [-65.00dB] [on]
 ```
+
+### Ignore The Errors In The Monitor Loop
+
+> [!WARNING]
+> These options are meant for troubleshooting.
+>
+> If they are specified with value `1` (`true`),
+> the service keeps running even if the device is disconnected.
+> If run through a systemd service, this will prevent any restart
+> of the latter, thus preventing it to function correctly
+> if the device is reconnected at a later point in time.
+
+By default, an error of the ALSA card or of the MIDI input
+terminates the service with one of the exit codes listed above,
+so that systemd can start it again.
+
+To keep the service running instead, specify the options
+`--ignore-card-errors 1` (errors of the ALSA card) and/or
+`--ignore-midi-errors 1` (errors of the MIDI input):
+
+```bash
+alsa-rme-adi2-volume-control --ignore-card-errors 1 --ignore-midi-errors 1
+...
+[ERRO] The MIDI device was disconnected in the monitor loop (MIDI poll events: 0x0018)
+[ERRO] Ignoring MIDI error '-10' (--ignore-midi-errors 1)
+```
+
+#### Notes
+
+- The error is still logged, marked as ignored.
+- After an ignored error, the service waits one second before trying again:
+  if the error persists (e.g., the device was really disconnected
+  or powered off), the two lines above are logged once per second,
+  until the service is stopped.
+- Only the errors that occur inside the monitor loop are ignored:
+  those that occur while the service is starting up are always fatal.
+- The removal of one of the ALSA control elements (exit code `158`)
+  and a failure while waiting for events (exit code `160`) are always fatal.
+- Option `--ignore-midi-errors` has no effect if `--synchronize-state 0`
+  is specified, since the MIDI input is not read in the monitor loop.
+
+### Use A Configuration File
+
+Instead of specifying the options on the command line,
+they can be read from a configuration file in JSON format,
+whose path (absolute, or relative to the current working directory)
+is specified with the option `-c` / `--configuration-file-path`:
+
+```bash
+alsa-rme-adi2-volume-control --configuration-file-path /path/to/my.json
+```
+
+The file
+[res/configuration/example.json](../res/configuration/example.json)
+lists all the keys that can be set, with their default values.
+
+A configuration file can contain only a subset of all the supported keys,
+for example:
+
+```json
+{
+    "device": {
+        "device_name": "ADI-2/4 Pro",
+        "device_id": null
+    },
+    "alsa_controls": {
+        "line12_min_db": -50.0,
+        "line12_max_db": 0.0,
+        "no_phones34": true
+    },
+    "sync": {
+        "synchronize_state": false
+    },
+    "misc": {
+        "verbose": true
+    }
+}
+```
+
+The syntax of the file is:
+
+- each key is the long name of the corresponding option,
+  without the leading `--` and with `-` replaced by `_`
+  (e.g., `card_number` corresponds to `--card-number`);
+- an option that takes `0` or `1` on the command line
+  (e.g., `--synchronize-state`, `--line12-switch`)
+  takes boolean `false` or `true` in the configuration file;
+- an option that takes no value on the command line
+  (e.g., `--no-line12`, `--verbose`) is specified
+  by setting the value of the corresponding key to boolean `true`
+  (setting it to `false` is the same as omitting the key);
+- any other option takes a number (e.g., `50`, `-60.0`)
+  or a string (e.g., `"hw:5,0,0"`, `"0x73"`),
+  whose text is the value accepted on the command line;
+- a key set to `null` is the same as omitting the key:
+  the option keeps its default value.
+
+If additional options are specified when `--configuration-file-path`
+is provided, their values are applied on top of the values
+read from the configuration file
+(i.e., command line options have higher priority than the configuration file):
+
+```bash
+# use -40.0 dB as the minimum for line output 1/2,
+# no matter the contents of config.json
+alsa-rme-adi2-volume-control --configuration-file-path config.json --line12-min-db -40.0
+```
+
+#### Notes
+
+- Options that make the program print something and exit
+  (e.g., `--exit-codes`, `--list-cards`, `--version`, etc.)
+  cannot appear in a configuration file.
+- An option that takes no value cannot be undone from the command line:
+  for instance, if the file contains `"no_phones34": true`,
+  no command line option creates the controls for phones output 3/4.
+- JSON has no hexadecimal numbers: a device ID is either
+  a decimal number (e.g., `115`) or a string (e.g., `"0x73"`).
+- If the file cannot be read, it is not valid JSON,
+  or it contains an unknown key or an invalid value,
+  the program reports the error and terminates with exit code `2`.
+- The configuration file size cannot be bigger than 65536 bytes.
 

@@ -8,42 +8,25 @@ All notable changes to this project will be documented in this file.
 > and this project adheres to
 > [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [4.0.0] - 2026-12-09
+## [4.0.0] - 2026-12-10
 
 ### Added
 
-- Command line option `--ignore-card-errors`, to log the errors
-  of the ALSA card in the monitor loop without terminating the service
-- Command line option `--ignore-midi-errors`, to log the errors
-  of the MIDI input in the monitor loop without terminating the service
-- Exit code `160`, returned when waiting for events fails,
-  whether they are events of the ALSA card or of the MIDI input
-  (previously reported as exit code `156`)
-- Exit code `161`, returned when the events of the ALSA card
-  cannot be obtained
-  (previously reported as exit code `156`)
-- Exit code `162`, returned when the events of the MIDI input
-  cannot be obtained while reading the state of the device
-  (previously reported as exit code `156`)
-- Exit code `163`, returned when the ALSA card is disconnected
-  while the service is starting up
-  (previously reported as exit code `154` or `155`)
-- Exit code `164`, returned when the MIDI input reports that
-  the device was disconnected while the service is starting up
-  (previously reported as exit code `157`)
-- Exit code `165`, returned when the ALSA card is disconnected
-  while the monitor loop is running
-  (previously reported as exit code `157`)
-- Exit code `166`, returned when the MIDI input reports that
-  the device was disconnected while the monitor loop is running
-  (previously reported as exit code `157`)
+- Command line option `-c / --configuration-file-path`,
+  to read the options from a configuration (JSON) file
+- Example configuration file `res/configuration/example.json`
+- Command line option `--ignore-card-errors`,
+  to ignore the errors of the ALSA card in the monitor loop
+- Command line option `--ignore-midi-errors`,
+  to ignore the errors of the MIDI input in the monitor loop
+- Exit codes `160-166`
 
 ### Removed
 
-- Exit code `156` (Event poll error in monitor loop) is retired
-  and no longer returned, replaced by exit codes `160`, `161`, and `162`
-- Exit code `157` (ALSA card disconnected) is retired and no longer returned,
-  replaced by exit codes `163`, `164`, `165`, and `166`
+- Exit code `156` is retired and no longer returned,
+  replaced by specialized exit codes `160-162`
+- Exit code `157` is retired and no longer returned,
+  replaced by specialized exit codes `163-166`
 
 
 ## [3.0.0] - 2026-12-03

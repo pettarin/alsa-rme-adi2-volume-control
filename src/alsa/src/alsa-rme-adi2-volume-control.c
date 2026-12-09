@@ -33,6 +33,7 @@
 #include <math.h>                                           /* for isfinite() */
 #include <time.h>                                           /* for clock_gettime() */
 #include <alsa/asoundlib.h>                                 /* for snd* */
+#include <cJSON.h>                                          /* for cJSON* */
 
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
@@ -3599,6 +3600,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "Options:\n"); /* keep sorted by short option, then lexicographically */
     fprintf(pStream, "  -a, --add-db-metadata %d|%d               Add dB metadata to the volume controls, so that mixers can display dB values (%d=do not add, %d=add, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, gpConfiguration.bAddDBMetadata);
     fprintf(pStream, "  -b, --bound-device-volume %d|%d           Bound the device volume to the min/max dB values (%d=do not bound, %d=bound, default: %d)\n", BOOL_FALSE, BOOL_TRUE, BOOL_FALSE, BOOL_TRUE, DEFAULT_BOUND_DEVICE_VOLUME);
+    fprintf(pStream, "  -c, --configuration-file-path PATH      Read the options from the configuration file in JSON format located at the given path\n");
     fprintf(pStream, "  -C, --card-number INTEGER               Use the ALSA card with the given number; if specified, overrides the card detected by --device-name; option --list-cards prints the detected ones\n");
     fprintf(pStream, "  -d, --device-name STRING                RME device name (case sensitive, default: '%s'); option --list-device-names prints the supported ones\n", DEFAULT_DEVICE_NAME);
     fprintf(pStream, "  -D, --device-id INTEGER                 RME device ID; if specified, overrides the device ID detected by --device-name; option --list-device-ids prints the supported ones\n");
@@ -3768,237 +3770,551 @@ static int parse_fixed_size_string_option(
     return BOOL_TRUE;
 }
 
-static int parse_args(int argc, char *argv[]) {
-    struct option long_opts[] = {
-        /* keep sorted by long option name; use {0,0,0,0} sentinel to end */
-        {"add-db-metadata",              required_argument, 0, 'a'},
-        {"bound-device-volume",          required_argument, 0, 'b'},
-        {"card-number",                  required_argument, 0, 'C'},
-        {"device-id",                    required_argument, 0, 'D'},
-        {"device-name",                  required_argument, 0, 'd'},
-        {"enforce-alsa-volume",          required_argument, 0, 'e'},
-        {"exit-codes",                   no_argument,       0, 'E'},    /* the short form is not public */
-        {"help",                         no_argument,       0, 'h'},
-        {"ignore-card-errors",           required_argument, 0, 'z'},    /* the short form is not public */
-        {"ignore-midi-errors",           required_argument, 0, 'Z'},    /* the short form is not public */
-        {"initialize-state-from-device", required_argument, 0, 'i'},
-        {"license",                      no_argument,       0, 'R'},
-        {"line12-max-db",                required_argument, 0, 'L'},
-        {"line12-min-db",                required_argument, 0, 'l'},
-        {"line12-switch",                required_argument, 0, 'k'},
-        {"line12-volume",                required_argument, 0, 'K'},
-        {"list-cards",                   no_argument,       0, 'X'},    /* the short form is not public */
-        {"list-device-ids",              no_argument,       0, 'Y'},    /* the short form is not public */
-        {"list-device-names",            no_argument,       0, 'W'},    /* the short form is not public */
-        {"list-midi-devices",            no_argument,       0, 'Q'},    /* the short form is not public */
-        {"midi-device",                  required_argument, 0, 'M'},
-        {"no-line12",                    no_argument,       0, 'S'},    /* the short form is not public */
-        {"no-lock-card",                 no_argument,       0, 'N'},    /* the short form is not public */
-        {"no-phones34",                  no_argument,       0, 'T'},    /* the short form is not public */
-        {"no-uninstall-on-exit",         no_argument,       0, 'U'},    /* the short form is not public */
-        {"phones34-max-db",              required_argument, 0, 'P'},
-        {"phones34-min-db",              required_argument, 0, 'p'},
-        {"phones34-switch",              required_argument, 0, 'o'},
-        {"phones34-volume",              required_argument, 0, 'O'},
-        {"synchronize-state",            required_argument, 0, 's'},
-        {"uninstall",                    no_argument,       0, 'u'},    /* the short form is not public */
-        {"verbose",                      no_argument,       0, 'v'},
-        {"version",                      no_argument,       0, 'V'},
-        {0,                              0,                 0,  0 }
-    };
+/* Short options accepted on the command line, see gpLongOptions */
+#define SHORT_OPTIONS "a:b:c:C:d:D:e:Ehi:k:K:l:L:M:No:O:p:P:QRs:STuUvVWXYz:Z:"
 
+/* Short options that cannot be set in a configuration file:
+ * the configuration file itself, and those that make
+ * the program do something else than running the service */
+#define SHORT_OPTIONS_NOT_IN_CONFIGURATION_FILE "cEhQRuVWXY"
+
+/* Short options taking a boolean value (0 or 1),
+ * which is a JSON boolean in a configuration file */
+#define SHORT_OPTIONS_BOOLEAN "abeikoszZ"
+
+/* Long options accepted on the command line.
+ *
+ * NOTE: the keys of a configuration file are derived from these names,
+ *       see load_configuration_file(). */
+static const struct option gpLongOptions[] = {
+    /* keep sorted by long option name; use {0,0,0,0} sentinel to end */
+    {"add-db-metadata",              required_argument, 0, 'a'},
+    {"bound-device-volume",          required_argument, 0, 'b'},
+    {"card-number",                  required_argument, 0, 'C'},
+    {"configuration-file-path",      required_argument, 0, 'c'},
+    {"device-id",                    required_argument, 0, 'D'},
+    {"device-name",                  required_argument, 0, 'd'},
+    {"enforce-alsa-volume",          required_argument, 0, 'e'},
+    {"exit-codes",                   no_argument,       0, 'E'},    /* the short form is not public */
+    {"help",                         no_argument,       0, 'h'},
+    {"ignore-card-errors",           required_argument, 0, 'z'},    /* the short form is not public */
+    {"ignore-midi-errors",           required_argument, 0, 'Z'},    /* the short form is not public */
+    {"initialize-state-from-device", required_argument, 0, 'i'},
+    {"license",                      no_argument,       0, 'R'},
+    {"line12-max-db",                required_argument, 0, 'L'},
+    {"line12-min-db",                required_argument, 0, 'l'},
+    {"line12-switch",                required_argument, 0, 'k'},
+    {"line12-volume",                required_argument, 0, 'K'},
+    {"list-cards",                   no_argument,       0, 'X'},    /* the short form is not public */
+    {"list-device-ids",              no_argument,       0, 'Y'},    /* the short form is not public */
+    {"list-device-names",            no_argument,       0, 'W'},    /* the short form is not public */
+    {"list-midi-devices",            no_argument,       0, 'Q'},    /* the short form is not public */
+    {"midi-device",                  required_argument, 0, 'M'},
+    {"no-line12",                    no_argument,       0, 'S'},    /* the short form is not public */
+    {"no-lock-card",                 no_argument,       0, 'N'},    /* the short form is not public */
+    {"no-phones34",                  no_argument,       0, 'T'},    /* the short form is not public */
+    {"no-uninstall-on-exit",         no_argument,       0, 'U'},    /* the short form is not public */
+    {"phones34-max-db",              required_argument, 0, 'P'},
+    {"phones34-min-db",              required_argument, 0, 'p'},
+    {"phones34-switch",              required_argument, 0, 'o'},
+    {"phones34-volume",              required_argument, 0, 'O'},
+    {"synchronize-state",            required_argument, 0, 's'},
+    {"uninstall",                    no_argument,       0, 'u'},    /* the short form is not public */
+    {"verbose",                      no_argument,       0, 'v'},
+    {"version",                      no_argument,       0, 'V'},
+    {0,                              0,                 0,  0 }
+};
+
+/* Apply the option with the given short form and value
+ * (NULL if the option takes no value) to the configuration.
+ * If the device ID is set, *pbDeviceIDWasSet is set to true.
+ *
+ * Return ERR_OK on success; otherwise, log an error
+ * and return ERR_ERROR_INVALID_ARGUMENT. */
+static int apply_option(
+    int iOption,
+    const char *szValue,
+    int *pbDeviceIDWasSet
+) {
+    switch (iOption) {
+        case 'a':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--add-db-metadata", szValue, 10, BOOL_FALSE, &(gpConfiguration.bAddDBMetadata)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'b':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--bound-device-volume", szValue, 10, BOOL_FALSE, &(gpConfiguration.bBoundDeviceVolume)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'C':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--card-number", szValue, 10, BOOL_TRUE, &(gpConfiguration.iCardNumber)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'd':
+            if (BOOL_IS_FALSE(parse_fixed_size_string_option(
+                "--device-name", szValue, DEVICE_NAME_MAX_LENGTH, gpConfiguration.szDeviceName
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'D':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--device-id", szValue, 0, BOOL_TRUE, &(gpConfiguration.iDeviceID)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            *pbDeviceIDWasSet = BOOL_TRUE;
+            break;
+        case 'e':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--enforce-alsa-volume", szValue, 10, BOOL_FALSE, &(gpConfiguration.bEnforceALSAVolume)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'E':
+            gpConfiguration.bPrintExitCodes = BOOL_TRUE;
+            break;
+        case 'h':
+            gpConfiguration.bPrintUsage = BOOL_TRUE;
+            break;
+        case 'i':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--initialize-state-from-device", szValue, 10, BOOL_FALSE, &(gpConfiguration.bInitializeStateFromDevice)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'k':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--line12-switch", szValue, 10, BOOL_FALSE, &(gpConfiguration.stLine12.bStartupSwitch)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'K':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--line12-volume", szValue, 10, BOOL_FALSE, &(gpConfiguration.stLine12.iStartupVolume)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'l':
+            if (BOOL_IS_FALSE(parse_double_option(
+                "--line12-min-db", szValue, &(gpConfiguration.stLine12.dMinDB)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'L':
+            if (BOOL_IS_FALSE(parse_double_option(
+                "--line12-max-db", szValue, &(gpConfiguration.stLine12.dMaxDB)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'M':
+            if (BOOL_IS_FALSE(parse_fixed_size_string_option(
+                "--midi-device", szValue, MIDI_DEVICE_MAX_LENGTH, gpConfiguration.szMIDIDevice
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'N':
+            gpConfiguration.bLockCard = BOOL_FALSE;
+            break;
+        case 'o':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--phones34-switch", szValue, 10, BOOL_FALSE, &(gpConfiguration.stPhones34.bStartupSwitch)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'O':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--phones34-volume", szValue, 10, BOOL_FALSE, &(gpConfiguration.stPhones34.iStartupVolume)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'p':
+            if (BOOL_IS_FALSE(parse_double_option(
+                "--phones34-min-db", szValue, &(gpConfiguration.stPhones34.dMinDB)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'P':
+            if (BOOL_IS_FALSE(parse_double_option(
+                "--phones34-max-db", szValue, &(gpConfiguration.stPhones34.dMaxDB)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'Q':
+            gpConfiguration.bListMIDIDevices = BOOL_TRUE;
+            break;
+        case 'R':
+            gpConfiguration.bPrintLicense = BOOL_TRUE;
+            break;
+        case 's':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--synchronize-state", szValue, 10, BOOL_FALSE, &(gpConfiguration.bSynchronizeState)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'S':
+            gpConfiguration.stLine12.bControl = BOOL_FALSE;
+            break;
+        case 'T':
+            gpConfiguration.stPhones34.bControl = BOOL_FALSE;
+            break;
+        case 'u':
+            gpConfiguration.bUninstall = BOOL_TRUE;
+            break;
+        case 'U':
+            gpConfiguration.bUninstallOnExit = BOOL_FALSE;
+            break;
+        case 'v':
+            gpConfiguration.bVerboseLog = BOOL_TRUE;
+            break;
+        case 'V':
+            gpConfiguration.bPrintVersion = BOOL_TRUE;
+            break;
+        case 'W':
+            gpConfiguration.bListDeviceNames = BOOL_TRUE;
+            break;
+        case 'X':
+            gpConfiguration.bListCards = BOOL_TRUE;
+            break;
+        case 'Y':
+            gpConfiguration.bListDeviceIDs = BOOL_TRUE;
+            break;
+        case 'z':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--ignore-card-errors", szValue, 10, BOOL_FALSE, &(gpConfiguration.bIgnoreCardErrors)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'Z':
+            if (BOOL_IS_FALSE(parse_integer_option(
+                "--ignore-midi-errors", szValue, 10, BOOL_FALSE, &(gpConfiguration.bIgnoreMIDIErrors)
+            ))) {
+                return ERR_ERROR_INVALID_ARGUMENT;
+            }
+            break;
+        case 'c':
+            /* the configuration file is loaded by parse_args() */
+            break;
+        default:
+            return ERR_ERROR_INVALID_ARGUMENT;
+    } /* end switch iOption */
+
+    return ERR_OK;
+}
+
+/* Apply one "key": value member read from a configuration file.
+ *
+ * The key is the long name of an option, with '_' in place of '-'.
+ * A null value leaves the option alone, whatever the option is.
+ * Otherwise, the value must be:
+ * - true or false for an option that takes no value,
+ *   which is applied if true and left alone if false;
+ * - true or false for an option that takes a boolean value (0 or 1);
+ * - a number or a string for any other option: its text is parsed
+ *   as the value of the option on the command line would be.
+ *
+ * Return ERR_OK on success; otherwise, log an error
+ * and return ERR_ERROR_INVALID_ARGUMENT. */
+static int apply_configuration_file_member(
+    const cJSON *pMember,
+    int *pbDeviceIDWasSet
+) {
+    const struct option *pOption = NULL;
+    const char *szKey = pMember->string;
+    size_t cbKey = strlen(szKey);
+    char szNumber[CONFIGURATION_FILE_NUMBER_MAX_LENGTH];
+
+    /* Find the option whose long name is the key, with '_' for '-' */
+    for (size_t i = 0; gpLongOptions[i].name != NULL; i++) {
+        const char *szName = gpLongOptions[i].name;
+        int bMatch = (strlen(szName) == cbKey) ? BOOL_TRUE : BOOL_FALSE;
+        for (size_t j = 0; BOOL_IS_TRUE(bMatch) && (j < cbKey); j++) {
+            if (szKey[j] != ((szName[j] == '-') ? '_' : szName[j])) {
+                bMatch = BOOL_FALSE;
+            }
+        }
+        if (BOOL_IS_TRUE(bMatch)) {
+            pOption = &(gpLongOptions[i]);
+            break;
+        }
+    }
+    if (pOption == NULL) {
+        log_error("Unknown key '%s'", szKey);
+        return ERR_ERROR_INVALID_ARGUMENT;
+    }
+    if (strchr(SHORT_OPTIONS_NOT_IN_CONFIGURATION_FILE, pOption->val) != NULL) {
+        log_error("Key '%s' cannot be set in a configuration file", szKey);
+        return ERR_ERROR_INVALID_ARGUMENT;
+    }
+
+    if (cJSON_IsNull(pMember)) {
+        /* same as not specifying the option */
+        return ERR_OK;
+    }
+
+    if (pOption->has_arg == no_argument) {
+        if (!cJSON_IsBool(pMember)) {
+            log_error(
+                "Invalid value for key '%s': it must be true, false, or null",
+                szKey
+            );
+            return ERR_ERROR_INVALID_ARGUMENT;
+        }
+        if (cJSON_IsFalse(pMember)) {
+            /* same as not specifying the option */
+            return ERR_OK;
+        }
+        return apply_option(pOption->val, NULL, pbDeviceIDWasSet);
+    }
+
+    if (strchr(SHORT_OPTIONS_BOOLEAN, pOption->val) != NULL) {
+        if (!cJSON_IsBool(pMember)) {
+            log_error(
+                "Invalid value for key '%s': it must be true, false, or null",
+                szKey
+            );
+            return ERR_ERROR_INVALID_ARGUMENT;
+        }
+        return apply_option(
+            pOption->val,
+            cJSON_IsTrue(pMember) ? "1" : "0",
+            pbDeviceIDWasSet
+        );
+    }
+
+    if (cJSON_IsString(pMember)) {
+        return apply_option(
+            pOption->val,
+            pMember->valuestring,
+            pbDeviceIDWasSet
+        );
+    }
+    if (cJSON_IsNumber(pMember)) {
+        /* NOTE: "%.15g" prints back the number as it was written,
+         *       for any number that an option might take
+         *       (e.g., 50 as "50" and -60.5 as "-60.5"). */
+        snprintf(szNumber, sizeof(szNumber), "%.15g", pMember->valuedouble);
+        return apply_option(pOption->val, szNumber, pbDeviceIDWasSet);
+    }
+    log_error(
+        "Invalid value for key '%s': it must be a number, a string, or null",
+        szKey
+    );
+    return ERR_ERROR_INVALID_ARGUMENT;
+}
+
+/* Read the whole file with the given path into a newly allocated,
+ * NUL-terminated buffer, which the caller must free.
+ *
+ * Return the buffer; otherwise, log an error and return NULL. */
+static char *read_configuration_file(const char *szPath) {
+    FILE *pFile = NULL;
+    char *pchBuffer = NULL;
+    size_t cbRead = 0;
+
+    pFile = fopen(szPath, "r");
+    if (pFile == NULL) {
+        log_error(
+            "Cannot open configuration file '%s': %s",
+            szPath,
+            strerror(errno)
+        );
+        return NULL;
+    }
+
+    /* one byte more than the max length, to detect a longer file */
+    pchBuffer = malloc(CONFIGURATION_FILE_MAX_LENGTH + 1);
+    if (pchBuffer == NULL) {
+        log_error("Cannot allocate memory for configuration file '%s'", szPath);
+        fclose(pFile);
+        return NULL;
+    }
+    cbRead = fread(pchBuffer, 1, CONFIGURATION_FILE_MAX_LENGTH + 1, pFile);
+    if (ferror(pFile)) {
+        log_error("Cannot read configuration file '%s'", szPath);
+        free(pchBuffer);
+        fclose(pFile);
+        return NULL;
+    }
+    fclose(pFile);
+    if (cbRead > CONFIGURATION_FILE_MAX_LENGTH) {
+        log_error(
+            "Configuration file '%s' is longer than %d bytes",
+            szPath,
+            CONFIGURATION_FILE_MAX_LENGTH
+        );
+        free(pchBuffer);
+        return NULL;
+    }
+    pchBuffer[cbRead] = '\0';
+    return pchBuffer;
+}
+
+/* Load the configuration file with the given path (absolute,
+ * or relative to the current working directory), applying
+ * the options that it sets to the configuration.
+ *
+ * The file is a JSON object whose members are the sections;
+ * each section is a JSON object whose members are the options,
+ * see apply_configuration_file_member(). The sections only group
+ * the options: their names are not checked.
+ *
+ * Return ERR_OK on success; otherwise, log an error
+ * and return ERR_ERROR_INVALID_ARGUMENT. */
+static int load_configuration_file(
+    const char *szPath,
+    int *pbDeviceIDWasSet
+) {
+    char *pchBuffer = NULL;
+    const char *pchParseEnd = NULL;
+    cJSON *pRoot = NULL;
+    const cJSON *pSection = NULL;
+    const cJSON *pMember = NULL;
+    int iLineNumber = 1;
+    int iRet = ERR_OK;
+
+    pchBuffer = read_configuration_file(szPath);
+    if (pchBuffer == NULL) {
+        return ERR_ERROR_INVALID_ARGUMENT;
+    }
+
+    /* NOTE: with require_null_terminated, anything
+     *       following the JSON value is an error. */
+    pRoot = cJSON_ParseWithOpts(pchBuffer, &pchParseEnd, 1);
+    if (pRoot == NULL) {
+        if (pchParseEnd != NULL) {
+            for (const char *pch = pchBuffer; pch < pchParseEnd; pch++) {
+                if (*pch == '\n') {
+                    iLineNumber += 1;
+                }
+            }
+        }
+        log_error(
+            "Invalid configuration file '%s': JSON syntax error at line %d",
+            szPath,
+            iLineNumber
+        );
+        iRet = ERR_ERROR_INVALID_ARGUMENT;
+        goto cleanup;
+    }
+    if (!cJSON_IsObject(pRoot)) {
+        log_error(
+            "Invalid configuration file '%s': it must contain a JSON object",
+            szPath
+        );
+        iRet = ERR_ERROR_INVALID_ARGUMENT;
+        goto cleanup;
+    }
+
+    cJSON_ArrayForEach(pSection, pRoot) {
+        if (!cJSON_IsObject(pSection)) {
+            log_error(
+                "Invalid configuration file '%s': "
+                "section '%s' must be a JSON object",
+                szPath,
+                pSection->string
+            );
+            iRet = ERR_ERROR_INVALID_ARGUMENT;
+            goto cleanup;
+        }
+        cJSON_ArrayForEach(pMember, pSection) {
+            iRet = apply_configuration_file_member(pMember, pbDeviceIDWasSet);
+            if (ERR_CODE_IS_ERROR(iRet)) {
+                log_error(
+                    "Invalid configuration file '%s': "
+                    "error at key '%s' of section '%s'",
+                    szPath,
+                    pMember->string,
+                    pSection->string
+                );
+                goto cleanup;
+            }
+        }
+    }
+
+cleanup:
+    cJSON_Delete(pRoot);
+    free(pchBuffer);
+    return iRet;
+}
+
+/* Parse the command line arguments, storing them in the configuration.
+ *
+ * If a configuration file is specified, its options are applied first,
+ * and those specified on the command line are applied on top of them,
+ * wherever the option of the configuration file is in the command line. */
+static int parse_args(int argc, char *argv[]) {
+    /* the options specified on the command line, in order:
+     * there cannot be more of them than arguments */
+    int piOptions[argc];
+    const char *pszValues[argc];
+    size_t cOptions = 0;
+    const char *szConfigurationFile = NULL;
     int opt = 0;
     int bDeviceIDWasSet = BOOL_FALSE;
+    int iRet = ERR_OK;
+
+    /* Collect the options, without applying them yet */
     while (
         (opt = getopt_long(
             argc,
             argv,
-            "a:b:C:d:D:e:Ehi:k:K:l:L:M:No:O:p:P:QRs:STuUvVWXYz:Z:",
-            long_opts,
+            SHORT_OPTIONS,
+            gpLongOptions,
             NULL
         )) != -1
     ) {
-        switch (opt) {
-            case 'a':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--add-db-metadata", optarg, 10, BOOL_FALSE, &(gpConfiguration.bAddDBMetadata)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'b':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--bound-device-volume", optarg, 10, BOOL_FALSE, &(gpConfiguration.bBoundDeviceVolume)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'C':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--card-number", optarg, 10, BOOL_TRUE, &(gpConfiguration.iCardNumber)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'd':
-                if (BOOL_IS_FALSE(parse_fixed_size_string_option(
-                    "--device-name", optarg, DEVICE_NAME_MAX_LENGTH, gpConfiguration.szDeviceName
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'D':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--device-id", optarg, 0, BOOL_TRUE, &(gpConfiguration.iDeviceID)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                bDeviceIDWasSet = BOOL_TRUE;
-                break;
-            case 'e':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--enforce-alsa-volume", optarg, 10, BOOL_FALSE, &(gpConfiguration.bEnforceALSAVolume)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'E':
-                gpConfiguration.bPrintExitCodes = BOOL_TRUE;
-                break;
-            case 'h':
-                gpConfiguration.bPrintUsage = BOOL_TRUE;
-                break;
-            case 'i':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--initialize-state-from-device", optarg, 10, BOOL_FALSE, &(gpConfiguration.bInitializeStateFromDevice)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'k':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--line12-switch", optarg, 10, BOOL_FALSE, &(gpConfiguration.stLine12.bStartupSwitch)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'K':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--line12-volume", optarg, 10, BOOL_FALSE, &(gpConfiguration.stLine12.iStartupVolume)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'l':
-                if (BOOL_IS_FALSE(parse_double_option(
-                    "--line12-min-db", optarg, &(gpConfiguration.stLine12.dMinDB)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'L':
-                if (BOOL_IS_FALSE(parse_double_option(
-                    "--line12-max-db", optarg, &(gpConfiguration.stLine12.dMaxDB)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'M':
-                if (BOOL_IS_FALSE(parse_fixed_size_string_option(
-                    "--midi-device", optarg, MIDI_DEVICE_MAX_LENGTH, gpConfiguration.szMIDIDevice
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'N':
-                gpConfiguration.bLockCard = BOOL_FALSE;
-                break;
-            case 'o':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--phones34-switch", optarg, 10, BOOL_FALSE, &(gpConfiguration.stPhones34.bStartupSwitch)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'O':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--phones34-volume", optarg, 10, BOOL_FALSE, &(gpConfiguration.stPhones34.iStartupVolume)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'p':
-                if (BOOL_IS_FALSE(parse_double_option(
-                    "--phones34-min-db", optarg, &(gpConfiguration.stPhones34.dMinDB)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'P':
-                if (BOOL_IS_FALSE(parse_double_option(
-                    "--phones34-max-db", optarg, &(gpConfiguration.stPhones34.dMaxDB)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'Q':
-                gpConfiguration.bListMIDIDevices = BOOL_TRUE;
-                break;
-            case 'R':
-                gpConfiguration.bPrintLicense = BOOL_TRUE;
-                break;
-            case 's':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--synchronize-state", optarg, 10, BOOL_FALSE, &(gpConfiguration.bSynchronizeState)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'S':
-                gpConfiguration.stLine12.bControl = BOOL_FALSE;
-                break;
-            case 'T':
-                gpConfiguration.stPhones34.bControl = BOOL_FALSE;
-                break;
-            case 'u':
-                gpConfiguration.bUninstall = BOOL_TRUE;
-                break;
-            case 'U':
-                gpConfiguration.bUninstallOnExit = BOOL_FALSE;
-                break;
-            case 'v':
-                gpConfiguration.bVerboseLog = BOOL_TRUE;
-                break;
-            case 'V':
-                gpConfiguration.bPrintVersion = BOOL_TRUE;
-                break;
-            case 'W':
-                gpConfiguration.bListDeviceNames = BOOL_TRUE;
-                break;
-            case 'X':
-                gpConfiguration.bListCards = BOOL_TRUE;
-                break;
-            case 'Y':
-                gpConfiguration.bListDeviceIDs = BOOL_TRUE;
-                break;
-            case 'z':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--ignore-card-errors", optarg, 10, BOOL_FALSE, &(gpConfiguration.bIgnoreCardErrors)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            case 'Z':
-                if (BOOL_IS_FALSE(parse_integer_option(
-                    "--ignore-midi-errors", optarg, 10, BOOL_FALSE, &(gpConfiguration.bIgnoreMIDIErrors)
-                ))) {
-                    return ERR_ERROR_INVALID_ARGUMENT;
-                }
-                break;
-            default:
-                return ERR_ERROR_INVALID_ARGUMENT;
-        } /* end switch opt */
+        if (opt == '?') {
+            /* unknown option or missing value: already reported */
+            return ERR_ERROR_INVALID_ARGUMENT;
+        }
+        if (opt == 'c') {
+            /* if specified more than once, the last one is used */
+            szConfigurationFile = optarg;
+        }
+        piOptions[cOptions] = opt;
+        pszValues[cOptions] = optarg;
+        cOptions += 1;
     } /* end while opt */
+
+    /* Apply the options of the configuration file, if any,
+     * and then those of the command line on top of them */
+    if (szConfigurationFile != NULL) {
+        iRet = load_configuration_file(szConfigurationFile, &bDeviceIDWasSet);
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            return iRet;
+        }
+    }
+    for (size_t i = 0; i < cOptions; i++) {
+        iRet = apply_option(piOptions[i], pszValues[i], &bDeviceIDWasSet);
+        if (ERR_CODE_IS_ERROR(iRet)) {
+            return iRet;
+        }
+    }
+    if (szConfigurationFile != NULL) {
+        log_verbose("Loaded configuration file '%s'", szConfigurationFile);
+    }
 
     /* This program takes no positional arguments */
     if (optind < argc) {

@@ -25,7 +25,7 @@
 
 /* Program version */
 #define PROGRAM_VERSION                                     "4.0.0"
-#define PROGRAM_BUILD_DATE                                  "2026-12-09"
+#define PROGRAM_BUILD_DATE                                  "2026-12-10"
 
 /* Boolean values */
 #define BOOL_FALSE                                          0
@@ -140,6 +140,10 @@
 #define UDCE_LINE12_SWITCH_NAME                             "Line Output 1/2 Playback Switch"
 #define UDCE_PHONES34_VOLUME_NAME                           "Phones Output 3/4 Playback Volume"
 #define UDCE_PHONES34_SWITCH_NAME                           "Phones Output 3/4 Playback Switch"
+
+/* Constants used to read a configuration file */
+#define CONFIGURATION_FILE_MAX_LENGTH                       65536                       /* Max length, in bytes, of a configuration file */
+#define CONFIGURATION_FILE_NUMBER_MAX_LENGTH                32                          /* Max length, in bytes, of the text of a number read from a configuration file */
 
 /* Constants used in strn* functions and struct declarations */
 #define CARD_HW_MAX_LENGTH                                  32                          /* Max length, in bytes, of an ALSA hw string */

@@ -113,6 +113,7 @@ document.
 #### Requirements
 
 - [ALSA](https://www.alsa-project.org/wiki/Main_Page)
+- [cJSON](https://github.com/DaveGamble/cJSON)
 - [CMake](https://cmake.org/)
 - [GNU C Compiler (GCC)](https://www.gnu.org/software/gcc/)
 - [GNU Make](https://www.gnu.org/software/make/)
@@ -122,7 +123,7 @@ On `deb`-based Linux distributions (e.g., Debian, RaspiOS, Ubuntu)
 the above requirements can be installed with the following command:
 
 ```bash
-sudo apt install gcc cmake make libasound2-dev pkg-config
+sudo apt install gcc cmake make libasound2-dev libcjson-dev pkg-config
 ```
 
 > [!WARNING]

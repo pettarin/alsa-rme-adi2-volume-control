@@ -1,0 +1,38 @@
+{
+    "card": {
+        "card_number": null
+    },
+    "device": {
+        "device_name": "autodetect",
+        "device_id": null
+    },
+    "midi": {
+        "midi_device": "autodetect"
+    },
+    "alsa_controls": {
+        "add_db_metadata": false,
+        "line12_switch": true,
+        "line12_volume": 50,
+        "line12_min_db": -60.0,
+        "line12_max_db": -10.0,
+        "no_phones34": null,
+        "no_line12": null,
+        "phones34_switch": true,
+        "phones34_volume": 50,
+        "phones34_min_db": -90.0,
+        "phones34_max_db": -40.0
+    },
+    "sync": {
+        "bound_device_volume": true,
+        "enforce_alsa_volume": true,
+        "initialize_state_from_device": true,
+        "synchronize_state": true
+    },
+    "misc": {
+        "ignore_card_errors": false,
+        "ignore_midi_errors": false,
+        "no_lock_card": null,
+        "no_uninstall_on_exit": null,
+        "verbose": null
+    }
+}

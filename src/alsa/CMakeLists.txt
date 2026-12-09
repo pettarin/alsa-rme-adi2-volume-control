@@ -49,9 +49,10 @@ if(NOT DEFINED CMAKE_COMPILE_WARNING_AS_ERROR)
 endif()
 message(STATUS "Warnings as errors: ${CMAKE_COMPILE_WARNING_AS_ERROR}")
 
-# Find ALSA
+# Find ALSA and cJSON
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
+pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
 
 # Main executable
 add_executable(alsa-rme-adi2-volume-control src/alsa-rme-adi2-volume-control.c)
@@ -108,10 +109,10 @@ endif()
 target_compile_options(alsa-rme-adi2-volume-control PRIVATE ${SANITIZER_FLAGS})
 target_link_options(alsa-rme-adi2-volume-control PRIVATE ${SANITIZER_FLAGS})
 
-# m (math) and ALSA are needed on all platforms
+# m (math), ALSA, and cJSON are needed on all platforms
 target_link_libraries(
     alsa-rme-adi2-volume-control
-    PRIVATE ${SANITIZER_LIBRARIES} m PkgConfig::ALSA
+    PRIVATE ${SANITIZER_LIBRARIES} m PkgConfig::ALSA PkgConfig::CJSON
 )
 
 # Install

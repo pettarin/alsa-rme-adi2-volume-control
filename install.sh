@@ -293,18 +293,18 @@ if [[ $INSTALL_BUILD_DEPENDENCIES -eq 1 ]] || [[ $INSTALL_RUN_DEPENDENCIES -eq 1
     if command -v apt &>/dev/null; then
         PACKAGE_MANAGER="apt"
         PACKAGE_MANAGER_COMMAND_LINE="apt install -y -qq"
-        PACKAGE_MANAGER_BUILD_DEPENDENCIES="gcc cmake make libasound2-dev pkg-config"
-        PACKAGE_MANAGER_RUN_DEPENDENCIES="libasound2-dev"
+        PACKAGE_MANAGER_BUILD_DEPENDENCIES="gcc cmake make libasound2-dev libcjson-dev pkg-config"
+        PACKAGE_MANAGER_RUN_DEPENDENCIES="libasound2-dev libcjson1"
     elif command -v dnf &>/dev/null; then
         PACKAGE_MANAGER="dnf"
         PACKAGE_MANAGER_COMMAND_LINE="dnf install -y"
-        PACKAGE_MANAGER_BUILD_DEPENDENCIES="alsa-lib-devel"
-        PACKAGE_MANAGER_RUN_DEPENDENCIES="gcc cmake make alsa-lib-devel pkgconfig"
+        PACKAGE_MANAGER_BUILD_DEPENDENCIES="alsa-lib-devel cjson-devel"
+        PACKAGE_MANAGER_RUN_DEPENDENCIES="gcc cmake make alsa-lib-devel cjson-devel pkgconfig"
     elif command -v pacman &>/dev/null; then
         PACKAGE_MANAGER="pacman"
         PACKAGE_MANAGER_COMMAND_LINE="pacman -S --noconfirm"
-        PACKAGE_MANAGER_BUILD_DEPENDENCIES="alsa-lib"
-        PACKAGE_MANAGER_RUN_DEPENDENCIES="gcc cmake make alsa-lib pkgconf"
+        PACKAGE_MANAGER_BUILD_DEPENDENCIES="alsa-lib cjson"
+        PACKAGE_MANAGER_RUN_DEPENDENCIES="gcc cmake make alsa-lib cjson pkgconf"
     else
         echo "[ERRO] Unable to find a package manager."
         echo "[ERRO] Refer to the documentation to learn how to install the build and/or run dependencies."
