@@ -19,9 +19,7 @@
 #ifndef ALSA_RME_ADI2_VOLUME_CONTROL_H
 #define ALSA_RME_ADI2_VOLUME_CONTROL_H
 
-#ifndef RME_ADI2_H
 #include "rme-adi2.h"
-#endif
 
 /* Program version */
 #define PROGRAM_VERSION                                     "4.0.0"
@@ -210,6 +208,18 @@
 #define DEFAULT_PHONES34_STARTUP_SWITCH_VALUE               BOOL_TRUE                   /* Default value of the phones 3/4 output switch: true (mute off) or false (mute on) */
 #define DEFAULT_PHONES34_VOLUME_MAX_DB                      (-40.0)                     /* Default max volume, in dB, for phones 3/4 output */
 #define DEFAULT_PHONES34_VOLUME_MIN_DB                      (-90.0)                     /* Default min volume, in dB, for phones 3/4 output */
+
+/* Log helpers, defined in alsa-rme-adi2-volume-control.c:
+ * log_info and log_verbose write to stdout, log_error to stderr;
+ * log_verbose writes only if the verbose log is enabled. */
+__attribute__((format(printf, 1, 2)))
+void log_info(const char *fmt, ...);
+
+__attribute__((format(printf, 1, 2)))
+void log_error(const char *fmt, ...);
+
+__attribute__((format(printf, 1, 2)))
+void log_verbose(const char *fmt, ...);
 
 #endif /* ALSA_RME_ADI2_VOLUME_CONTROL_H guard */
 
