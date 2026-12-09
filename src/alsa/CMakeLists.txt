@@ -55,7 +55,11 @@ pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
 pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
 
 # Main executable
-add_executable(alsa-rme-adi2-volume-control src/alsa-rme-adi2-volume-control.c)
+add_executable(
+    alsa-rme-adi2-volume-control
+    src/alsa-rme-adi2-volume-control.c
+    src/string_helpers.c
+)
 target_include_directories(alsa-rme-adi2-volume-control PRIVATE inc)
 target_compile_options(alsa-rme-adi2-volume-control PRIVATE -Wall -Wextra)
 

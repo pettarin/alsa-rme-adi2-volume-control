@@ -19,9 +19,7 @@
 #define _GNU_SOURCE                                         /* for ppoll() */
 
 #include <stdio.h>                                          /* for stderr, stdout, etc. */
-#include <stdlib.h>                                         /* for strtod, strtol, etc. */
-#include <limits.h>                                         /* for INT_MAX, INT_MIN */
-#include <ctype.h>                                          /* for isspace() */
+#include <stdlib.h>                                         /* for malloc, free, etc. */
 #include <stdarg.h>                                         /* for va_list */
 #include <string.h>                                         /* for str* */
 #include <signal.h>                                         /* for sig* */
@@ -30,13 +28,14 @@
 #include <poll.h>                                           /* for ppoll() */
 #include <sys/file.h>                                       /* for flock() */
 #include <errno.h>                                          /* for errno, EINTR, etc. */
-#include <math.h>                                           /* for isfinite() */
+#include <math.h>                                           /* for lround() */
 #include <time.h>                                           /* for clock_gettime() */
 #include <alsa/asoundlib.h>                                 /* for snd* */
 #include <cJSON.h>                                          /* for cJSON* */
 
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
+#include "string_helpers.h"                                 /* string helpers */
 
 
 /* *************************************************************************
@@ -268,135 +267,6 @@ static void log_verbose(const char *fmt, ...) {
     fprintf(stdout, "\n");
     fflush(stdout);
     va_end(ap);
-}
-
-
-/* *************************************************************************
- * String helpers
- * ************************************************************************* */
-
-/* Copy at most (cbDest - 1) bytes of szSrc into szDest,
- * always setting the NUL terminator on the last byte of szDest.
- *
- * cbDest must be the full size, in bytes, of the destination buffer.
- * If szSrc is longer than (cbDest - 1) bytes, it is truncated.
- */
-static void safe_strncpy(char *szDest, const char *szSrc, size_t cbDest) {
-    if ((szDest == NULL) || (szSrc == NULL) || (cbDest == 0)) {
-        return;
-    }
-    /* strnlen() + memcpy() instead of strncpy(), since truncation
-     * is intended here, and strncpy() makes GCC emit
-     * -Wstringop-truncation when this function is inlined */
-    size_t cbCopy = strnlen(szSrc, cbDest - 1);
-    memcpy(szDest, szSrc, cbCopy);
-    szDest[cbCopy] = '\0';
-}
-
-/* Find the first occurrence of needle in haystack,
- * examining at most len bytes of haystack
- * and stopping at its NUL terminator, if found earlier.
- *
- * Return a pointer to the first byte of the match inside haystack,
- * or NULL if needle does not occur in the examined bytes.
- * If needle is the empty string, return haystack.
- *
- * Both haystack and needle must be non-NULL, NUL-terminated strings.
- * The whole needle must be contained in the examined bytes:
- * if needle is longer than len bytes, NULL is returned.
- * At most (len + 1) bytes of needle are read.
- *
- * NOTE: strnstr is not part of the GNU stdlib, but from the BSD stdlib:
- *       define it here, with the same behavior,
- *       instead of depending on the latter. */
-static char *safe_strnstr(const char *haystack, const char *needle, size_t len) {
-    size_t needle_len = strnlen(needle, len);
-    if (needle[needle_len] != '\0') {
-        /* needle is longer than len bytes: it cannot match */
-        return NULL;
-    }
-    if (needle_len == 0) {
-        return (char *)haystack;
-    }
-    while (len >= needle_len && *haystack) {
-        if (strncmp(haystack, needle, needle_len) == 0) {
-            return (char *)haystack;
-        }
-        haystack++;
-        len--;
-    }
-    return NULL;
-}
-
-
-/* Parse the string szValue as an integer in the given base
- * (as in strtol: 10 for decimal, 0 to also accept the 0x and 0 prefixes),
- * storing it in *piResult.
- *
- * Return true if szValue is a valid integer that fits in an int,
- * and false otherwise, in which case *piResult is not modified.
- * The empty string, leading whitespace, and trailing characters
- * after the number (e.g., "12abc") are all rejected.
- *
- * NOTE: szValue is not modified, so it can be optarg itself;
- *       there is no need to copy it into a temporary buffer. */
-static int parse_integer(const char *szValue, int iBase, int *piResult) {
-    char *pEnd = NULL;
-    long lValue = 0;
-
-    if ((szValue == NULL) || (piResult == NULL)) {
-        return BOOL_FALSE;
-    }
-    /* strtol silently skips leading whitespace: reject it here */
-    if ((szValue[0] == '\0') || (isspace((unsigned char)szValue[0]))) {
-        return BOOL_FALSE;
-    }
-    errno = 0;
-    lValue = strtol(szValue, &pEnd, iBase);
-    if (
-        (pEnd == szValue) ||                        /* no digits found */
-        (*pEnd != '\0') ||                          /* trailing characters */
-        (errno == ERANGE) ||                        /* does not fit in a long */
-        (lValue < INT_MIN) || (lValue > INT_MAX)    /* does not fit in an int */
-    ) {
-        return BOOL_FALSE;
-    }
-    *piResult = (int)lValue;
-    return BOOL_TRUE;
-}
-
-/* Parse the string szValue as a finite double,
- * storing it in *pdResult.
- *
- * Return true if szValue is a valid finite number,
- * and false otherwise, in which case *pdResult is not modified.
- * The empty string, leading whitespace, trailing characters
- * after the number (e.g., "-50x"), "inf", "nan", and values
- * that overflow a double are all rejected.
- *
- * NOTE: szValue is not modified, so it can be optarg itself;
- *       there is no need to copy it into a temporary buffer. */
-static int parse_finite_double(const char *szValue, double *pdResult) {
-    char *pEnd = NULL;
-    double dValue = 0.0;
-
-    if ((szValue == NULL) || (pdResult == NULL)) {
-        return BOOL_FALSE;
-    }
-    /* strtod silently skips leading whitespace: reject it here */
-    if ((szValue[0] == '\0') || (isspace((unsigned char)szValue[0]))) {
-        return BOOL_FALSE;
-    }
-    dValue = strtod(szValue, &pEnd);
-    if (
-        (pEnd == szValue) ||                        /* no digits found */
-        (*pEnd != '\0') ||                          /* trailing characters */
-        (!isfinite(dValue))                         /* inf, nan, or overflow */
-    ) {
-        return BOOL_FALSE;
-    }
-    *pdResult = dValue;
-    return BOOL_TRUE;
 }
 
 
