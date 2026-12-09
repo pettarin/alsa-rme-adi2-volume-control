@@ -58,6 +58,7 @@ pkg_check_modules(CJSON REQUIRED IMPORTED_TARGET libcjson)
 add_executable(
     alsa-rme-adi2-volume-control
     src/alsa-rme-adi2-volume-control.c
+    src/rme-devices.c
     src/string_helpers.c
 )
 target_include_directories(alsa-rme-adi2-volume-control PRIVATE inc)

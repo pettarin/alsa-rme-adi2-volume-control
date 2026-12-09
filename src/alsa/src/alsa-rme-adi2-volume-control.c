@@ -35,6 +35,7 @@
 
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
+#include "rme-devices.h"                                    /* RME device family helpers */
 #include "string_helpers.h"                                 /* string helpers */
 
 
@@ -100,14 +101,6 @@ typedef struct {
     int bStartupSwitch;                                     /* initial switch value: true (mute off) or false (mute on) */
     unsigned char chRMEOutput;                              /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
 } OutputParameters;
-
-/* One supported family of RME ADI-2 devices,
- * see the DEVICE_FAMILIES table below */
-typedef struct {
-    const char *szDeviceName;                               /* name of the family, matched against the ALSA card names */
-    unsigned char chDeviceID;                               /* RME device ID of the family */
-    int iProbeOrder;                                        /* position of the family in the autodetection (lower first) */
-} RMEDeviceFamily;
 
 /* Configuration of the service, from the command line options
  * and from the autodetection of the ALSA card, RME device, and MIDI device */
@@ -210,24 +203,6 @@ static ServiceConfiguration gpConfiguration = {
     .bVerboseLog = DEFAULT_VERBOSE_LOG
 };
 
-/* Supported RME ADI-2 product families.
- *
- * The order of the entries in the table is the order
- * used by the functions that print the list of device IDs and names.
- *
- * The iProbeOrder is the order in which the families are probed
- * when the device name is DEVICE_NAME_AUTODETECT (i.e., "autodetect"),
- * lower values first, first matching card is selected.
- *
- * The iProbeOrder values must be exactly 0, 1, ..., (count - 1),
- * without gaps. */
-static const RMEDeviceFamily DEVICE_FAMILIES[] = {
-    { DEVICE_NAME_RME_ADI2_DAC,  RME_DEVICE_FAMILY_ADI2_DAC,  2 },
-    { DEVICE_NAME_RME_ADI2_PRO,  RME_DEVICE_FAMILY_ADI2_PRO,  1 },
-    { DEVICE_NAME_RME_ADI24_PRO, RME_DEVICE_FAMILY_ADI24_PRO, 0 },
-};
-#define DEVICE_FAMILIES_COUNT (sizeof(DEVICE_FAMILIES) / sizeof(DEVICE_FAMILIES[0]))
-
 
 /* *************************************************************************
  * Log helpers
@@ -267,64 +242,6 @@ static void log_verbose(const char *fmt, ...) {
     fprintf(stdout, "\n");
     fflush(stdout);
     va_end(ap);
-}
-
-
-/* *************************************************************************
- * RME device family helpers
- * ************************************************************************* */
-
-/* Return true if the given device name is "autodetect",
- * and false otherwise. */
-static int device_name_is_autodetect(const char *szDeviceName) {
-    return (
-        strncmp(
-            szDeviceName,
-            DEVICE_NAME_AUTODETECT,
-            DEVICE_NAME_MAX_LENGTH
-        ) == 0
-    ) ? BOOL_TRUE : BOOL_FALSE;
-}
-
-/* Return the device family with the given (exact) name,
- * or NULL if no such family exists. */
-static const RMEDeviceFamily *find_device_family_by_name(
-    const char *szDeviceName
-) {
-    for (size_t i = 0; i < DEVICE_FAMILIES_COUNT; i++) {
-        if (
-            strncmp(
-                szDeviceName,
-                DEVICE_FAMILIES[i].szDeviceName,
-                DEVICE_NAME_MAX_LENGTH
-            ) == 0
-        ) {
-            return &DEVICE_FAMILIES[i];
-        }
-    }
-    return NULL;
-}
-
-/* Return the device family with the given device ID,
- * or NULL if no such family exists. */
-static const RMEDeviceFamily *find_device_family_by_id(int iDeviceID) {
-    for (size_t i = 0; i < DEVICE_FAMILIES_COUNT; i++) {
-        if (iDeviceID == (int)DEVICE_FAMILIES[i].chDeviceID) {
-            return &DEVICE_FAMILIES[i];
-        }
-    }
-    return NULL;
-}
-
-/* Return the device family with the given probe order,
- * or NULL if no such family exists. */
-static const RMEDeviceFamily *find_device_family_by_probe_order(int iProbeOrder) {
-    for (size_t i = 0; i < DEVICE_FAMILIES_COUNT; i++) {
-        if (iProbeOrder == DEVICE_FAMILIES[i].iProbeOrder) {
-            return &DEVICE_FAMILIES[i];
-        }
-    }
-    return NULL;
 }
 
 
