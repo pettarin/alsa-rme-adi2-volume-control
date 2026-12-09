@@ -20,7 +20,8 @@
 #include <string.h>                                         /* for strncmp() */
 
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
-#include "alsa-rme-adi2-volume-control.h"                   /* BOOL_* and DEVICE_NAME_* constants */
+#include "type-helpers.h"                                   /* boolean values */
+#include "alsa-rme-adi2-volume-control.h"                   /* DEVICE_NAME_* constants */
 #include "rme-devices.h"                                    /* RME device family helpers */
 
 

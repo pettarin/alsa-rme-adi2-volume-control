@@ -20,6 +20,8 @@
 #include <stdlib.h>                                         /* for free() */
 #include <alsa/asoundlib.h>                                 /* for snd_card* */
 
+#include "type-helpers.h"                                   /* boolean values */
+#include "error-helpers.h"                                  /* error codes */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants, macros, and log helpers */
 #include "rme-devices.h"                                    /* RME device family helpers */
 #include "string-helpers.h"                                 /* string helpers */

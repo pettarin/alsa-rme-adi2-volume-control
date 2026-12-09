@@ -20,43 +20,11 @@
 #define ALSA_RME_ADI2_VOLUME_CONTROL_H
 
 #include "rme-adi2.h"
+#include "type-helpers.h"
 
 /* Program version */
 #define PROGRAM_VERSION                                     "4.0.0"
 #define PROGRAM_BUILD_DATE                                  "2026-12-10"
-
-/* Boolean values */
-#define BOOL_FALSE                                          0
-#define BOOL_TRUE                                           1
-#define BOOL_IS_TRUE(x)                                     ((x) == BOOL_TRUE)
-#define BOOL_IS_FALSE(x)                                    (! BOOL_IS_TRUE(x))
-#define BOOL_IS_VALID(x)                                    (((x) == BOOL_TRUE) || ((x) == BOOL_FALSE))
-
-/* Error codes: 0 is OK, anything else is an error */
-#define ERR_OK                                              0
-#define ERR_ERROR_GENERIC                                   (-1)
-#define ERR_ERROR_INVALID_ARGUMENT                          (-2)
-#define ERR_ERROR_CARD_LOCKED                               (-3)
-#define ERR_ERROR_CONTROL_REMOVED                           (-4)
-#define ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP              (-5)
-#define ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP       (-6)
-#define ERR_ERROR_CARD_EVENT_POLL                           (-7)
-#define ERR_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP         (-8)
-#define ERR_ERROR_MIDI_EVENT_POLL                           (-9)
-#define ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP  (-10)
-#define ERR_ERROR_EVENT_WAIT                                (-11)
-#define ERR_CODE_IS_OK(x)                                   ((x) == ERR_OK)
-#define ERR_CODE_IS_ERROR(x)                                (! ERR_CODE_IS_OK(x))
-
-/* ALSA error codes: any negative value is an error;
- * note that certain ALSA functions might return values > 0,
- * so no ERR_ALSA_OK is defined here */
-#define ERR_ALSA_CODE_IS_ERROR(x)                           ((x) < 0)
-
-/* syscall (e.g., from ppoll) error codes: any negative value is an error;
- * note that certain syscall functions might return values > 0,
- * so no ERR_SYSCALL_OK is defined here */
-#define ERR_SYSCALL_CODE_IS_ERROR(x)                        ((x) < 0)
 
 /* Exit codes from the systemd and LSB specifications, see
  * https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Process%20Exit%20Codes
@@ -138,10 +106,6 @@
 #define UDCE_LINE12_SWITCH_NAME                             "Line Output 1/2 Playback Switch"
 #define UDCE_PHONES34_VOLUME_NAME                           "Phones Output 3/4 Playback Volume"
 #define UDCE_PHONES34_SWITCH_NAME                           "Phones Output 3/4 Playback Switch"
-
-/* Constants used to read a configuration file */
-#define CONFIGURATION_FILE_MAX_LENGTH                       65536                       /* Max length, in bytes, of a configuration file */
-#define CONFIGURATION_FILE_NUMBER_MAX_LENGTH                32                          /* Max length, in bytes, of the text of a number read from a configuration file */
 
 /* Constants used in strn* functions and struct declarations */
 #define CARD_HW_MAX_LENGTH                                  32                          /* Max length, in bytes, of an ALSA hw string */

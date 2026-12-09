@@ -25,7 +25,7 @@
 #include <errno.h>                                          /* for errno, ERANGE */
 #include <math.h>                                           /* for isfinite() */
 
-#include "alsa-rme-adi2-volume-control.h"                   /* BOOL_* constants */
+#include "type-helpers.h"                                   /* boolean values */
 #include "string-helpers.h"                                 /* string helpers */
 
 
