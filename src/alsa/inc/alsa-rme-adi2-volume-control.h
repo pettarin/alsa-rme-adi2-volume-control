@@ -42,9 +42,6 @@
 #define UDCE_PHONES34_VOLUME_NAME                           "Phones Output 3/4 Playback Volume"
 #define UDCE_PHONES34_SWITCH_NAME                           "Phones Output 3/4 Playback Switch"
 
-/* Constants used in the monitor loop */
-#define IGNORED_ERROR_RETRY_DELAY_MS                        1000                                /* Time, in ms, the monitor loop waits after an ignored error before trying again */
-
 /* CLI/service configuration default values */
 #define DEFAULT_ADD_DB_METADATA                             BOOL_FALSE
 #define DEFAULT_BOUND_DEVICE_VOLUME                         BOOL_TRUE
