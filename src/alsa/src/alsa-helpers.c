@@ -16,21 +16,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <alsa/asoundlib.h>                 /* for snd_card*, snd_ctl* */
+#include <errno.h>                          /* for errno, EWOULDBLOCK */
+#include <poll.h>                           /* for struct pollfd */
 #include <stdio.h>                          /* for fprintf(), snprintf(), stdout */
 #include <stdlib.h>                         /* for free() */
 #include <string.h>                         /* for memset(), strerror() */
-#include <errno.h>                          /* for errno, EWOULDBLOCK */
-#include <poll.h>                           /* for struct pollfd */
 #include <sys/file.h>                       /* for flock() */
-#include <alsa/asoundlib.h>                 /* for snd_card*, snd_ctl* */
 
-#include "type-helpers.h"                   /* boolean values */
-#include "error-helpers.h"                  /* error codes */
+#include "alsa-helpers.h"                   /* ALSA card helpers */
 #include "alsa-rme-adi2-volume-control.h"   /* service constants and macros */
+#include "error-helpers.h"                  /* error codes */
 #include "log-helpers.h"                    /* log helpers */
 #include "rme-devices.h"                    /* RME device family helpers */
 #include "string-helpers.h"                 /* string helpers */
-#include "alsa-helpers.h"                   /* ALSA card helpers */
+#include "type-helpers.h"                   /* boolean values */
 
 
 /* *************************************************************************

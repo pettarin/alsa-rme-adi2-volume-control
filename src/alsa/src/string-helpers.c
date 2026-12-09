@@ -18,15 +18,15 @@
 
 #define _GNU_SOURCE             /* for strnlen() */
 
-#include <stdlib.h>             /* for strtod, strtol */
-#include <limits.h>             /* for INT_MAX, INT_MIN */
 #include <ctype.h>              /* for isspace() */
-#include <string.h>             /* for str*, memcpy() */
 #include <errno.h>              /* for errno, ERANGE */
+#include <limits.h>             /* for INT_MAX, INT_MIN */
 #include <math.h>               /* for isfinite() */
+#include <stdlib.h>             /* for strtod, strtol */
+#include <string.h>             /* for str*, memcpy() */
 
-#include "type-helpers.h"       /* boolean values */
 #include "string-helpers.h"     /* string helpers */
+#include "type-helpers.h"       /* boolean values */
 
 
 /* *************************************************************************

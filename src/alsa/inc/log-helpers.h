@@ -27,13 +27,13 @@ void log_error(const char *fmt, ...);
 __attribute__((format(printf, 1, 2)))
 void log_info(const char *fmt, ...);
 
-/* Enable (true) or disable (false) the verbose log,
- * i.e., the messages logged with log_verbose().
- * The verbose log is disabled until this function is called. */
-void log_set_verbose(int bVerbose);
-
 /* Log a debug message to stdout, only if the verbose log is enabled. */
 __attribute__((format(printf, 1, 2)))
 void log_verbose(const char *fmt, ...);
+
+/* Enable (true) or disable (false) the verbose log,
+ * i.e., the messages logged with log_verbose().
+ * The verbose log is disabled until this function is called. */
+void set_verbose_log(int bVerbose);
 
 #endif /* LOG_HELPERS_H guard */

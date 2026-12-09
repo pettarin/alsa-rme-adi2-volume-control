@@ -16,17 +16,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <cJSON.h>                  /* for cJSON* */
+#include <errno.h>                  /* for errno */
+#include <getopt.h>                 /* for struct option, no_argument */
 #include <stdio.h>                  /* for fopen, fread, snprintf, etc. */
 #include <stdlib.h>                 /* for malloc, free */
 #include <string.h>                 /* for strlen, strchr, strerror */
-#include <errno.h>                  /* for errno */
-#include <getopt.h>                 /* for struct option, no_argument */
-#include <cJSON.h>                  /* for cJSON* */
 
-#include "type-helpers.h"           /* boolean values */
+#include "configuration-file.h"     /* JSON configuration file helpers */
 #include "error-helpers.h"          /* error codes */
 #include "log-helpers.h"            /* log helpers */
-#include "configuration-file.h"     /* JSON configuration file helpers */
+#include "type-helpers.h"           /* boolean values */
 
 
 /* *************************************************************************

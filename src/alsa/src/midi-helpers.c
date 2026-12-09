@@ -16,19 +16,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <alsa/asoundlib.h>                 /* for snd* */
+#include <math.h>                           /* for lround() */
 #include <stdio.h>                          /* for fprintf(), snprintf(), stdout */
 #include <stdlib.h>                         /* for free() */
 #include <string.h>                         /* for strncmp() */
-#include <math.h>                           /* for lround() */
-#include <alsa/asoundlib.h>                 /* for snd* */
 
-#include "rme-adi2.h"                       /* RME ADI-2 specific constants */
-#include "type-helpers.h"                   /* boolean values */
-#include "error-helpers.h"                  /* error codes */
 #include "alsa-rme-adi2-volume-control.h"   /* service constants and macros */
+#include "error-helpers.h"                  /* error codes */
 #include "log-helpers.h"                    /* log helpers */
-#include "string-helpers.h"                 /* string helpers */
 #include "midi-helpers.h"                   /* MIDI helpers */
+#include "rme-adi2.h"                       /* RME ADI-2 specific constants */
+#include "string-helpers.h"                 /* string helpers */
+#include "type-helpers.h"                   /* boolean values */
 
 
 /* *************************************************************************

@@ -18,25 +18,25 @@
 
 #define _GNU_SOURCE                                         /* for ppoll() */
 
+#include <alsa/asoundlib.h>                                 /* for snd* */
+#include <errno.h>                                          /* for errno, EINTR, etc. */
+#include <getopt.h>                                         /* for getopt_long() */
+#include <math.h>                                           /* for lround() */
+#include <poll.h>                                           /* for ppoll() */
+#include <signal.h>                                         /* for sig* */
 #include <stdio.h>                                          /* for stderr, stdout, etc. */
 #include <stdlib.h>                                         /* for EXIT_SUCCESS, EXIT_FAILURE */
 #include <string.h>                                         /* for str* */
-#include <signal.h>                                         /* for sig* */
-#include <unistd.h>                                         /* for optarg */
-#include <getopt.h>                                         /* for getopt_long() */
-#include <poll.h>                                           /* for ppoll() */
-#include <errno.h>                                          /* for errno, EINTR, etc. */
-#include <math.h>                                           /* for lround() */
 #include <time.h>                                           /* for clock_gettime() */
-#include <alsa/asoundlib.h>                                 /* for snd* */
+#include <unistd.h>                                         /* for optarg */
 
-#include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
-#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
 #include "alsa-helpers.h"                                   /* ALSA card helpers */
+#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
 #include "configuration-file.h"                             /* JSON configuration file helpers */
 #include "error-helpers.h"                                  /* error codes */
 #include "log-helpers.h"                                    /* log helpers */
 #include "midi-helpers.h"                                   /* MIDI helpers */
+#include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
 #include "rme-devices.h"                                    /* RME device family helpers */
 #include "string-helpers.h"                                 /* string helpers */
 #include "type-helpers.h"                                   /* boolean values */
@@ -2870,7 +2870,7 @@ static int apply_option(
             gpConfiguration.bUninstallOnExit = BOOL_FALSE;
             break;
         case 'v':
-            log_set_verbose(BOOL_TRUE);
+            set_verbose_log(BOOL_TRUE);
             break;
         case 'V':
             gpConfiguration.bPrintVersion = BOOL_TRUE;
@@ -3066,7 +3066,7 @@ int main(int argc, char *argv[]) {
     memset(&stDeviceStateReader, 0, sizeof(stDeviceStateReader));
 
     /* Set the default verbosity of the log */
-    log_set_verbose(DEFAULT_VERBOSE_LOG);
+    set_verbose_log(DEFAULT_VERBOSE_LOG);
 
     /* Parse command line arguments */
     iRet = parse_args(argc, argv);
@@ -3079,7 +3079,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the usage and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bPrintUsage)) {
-        log_set_verbose(BOOL_FALSE);
+        set_verbose_log(BOOL_FALSE);
         print_usage(argv[0], stdout);
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3087,7 +3087,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the version and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bPrintVersion)) {
-        log_set_verbose(BOOL_FALSE);
+        set_verbose_log(BOOL_FALSE);
         print_version(argv[0]);
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3095,7 +3095,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the exit codes and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bPrintExitCodes)) {
-        log_set_verbose(BOOL_FALSE);
+        set_verbose_log(BOOL_FALSE);
         print_exit_codes();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3103,7 +3103,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the license and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bPrintLicense)) {
-        log_set_verbose(BOOL_FALSE);
+        set_verbose_log(BOOL_FALSE);
         print_license();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3111,7 +3111,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the list of cards and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bListCards)) {
-        log_set_verbose(BOOL_FALSE);
+        set_verbose_log(BOOL_FALSE);
         print_cards();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3119,7 +3119,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the list of device IDs and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bListDeviceIDs)) {
-        log_set_verbose(BOOL_FALSE);
+        set_verbose_log(BOOL_FALSE);
         print_device_ids();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3127,7 +3127,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the list of device names and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bListDeviceNames)) {
-        log_set_verbose(BOOL_FALSE);
+        set_verbose_log(BOOL_FALSE);
         print_device_names();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3135,7 +3135,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the list of MIDI devices */
     if (BOOL_IS_TRUE(gpConfiguration.bListMIDIDevices)) {
-        log_set_verbose(BOOL_FALSE);
+        set_verbose_log(BOOL_FALSE);
         print_midi_devices();
         iExitCode = EXIT_OK;
         goto cleanup;

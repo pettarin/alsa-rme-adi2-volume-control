@@ -16,12 +16,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <stdio.h>          /* for fprintf(), vfprintf(), stderr, stdout */
 #include <stdarg.h>         /* for va_list */
+#include <stdio.h>          /* for fprintf(), vfprintf(), stderr, stdout */
 
-#include "type-helpers.h"   /* boolean values */
 #include "log-helpers.h"    /* log helpers */
+#include "type-helpers.h"   /* boolean values */
 
+
+/* *************************************************************************
+ * Global state variables
+ * ************************************************************************* */
 
 /* Flag tracking whether the verbose log is enabled or not */
 static int gbVerboseLog = BOOL_FALSE;
@@ -53,10 +57,6 @@ void log_info(const char *fmt, ...) {
     va_end(ap);
 }
 
-void log_set_verbose(int bVerbose) {
-    gbVerboseLog = BOOL_IS_TRUE(bVerbose) ? BOOL_TRUE : BOOL_FALSE;
-}
-
 __attribute__((format(printf, 1, 2)))
 void log_verbose(const char *fmt, ...) {
     if (BOOL_IS_FALSE(gbVerboseLog)) {
@@ -69,4 +69,8 @@ void log_verbose(const char *fmt, ...) {
     fprintf(stdout, "\n");
     fflush(stdout);
     va_end(ap);
+}
+
+void set_verbose_log(int bVerbose) {
+    gbVerboseLog = BOOL_IS_TRUE(bVerbose) ? BOOL_TRUE : BOOL_FALSE;
 }
