@@ -60,10 +60,12 @@ add_executable(
     src/alsa-rme-adi2-volume-control.c
     src/alsa-helpers.c
     src/configuration-file.c
+    src/device-state.c
     src/log-helpers.c
     src/midi-helpers.c
     src/output-control.c
     src/rme-devices.c
+    src/signal-helpers.c
     src/string-helpers.c
 )
 target_include_directories(alsa-rme-adi2-volume-control PRIVATE inc)

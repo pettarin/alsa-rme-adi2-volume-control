@@ -22,17 +22,7 @@
 #include <alsa/asoundlib.h>     /* for snd_ctl*, snd_rawmidi_t */
 
 #include "constants.h"          /* UDCE_NAME_MAX_LENGTH */
-
-/* What the RME device last reported for one of its outputs */
-typedef struct {
-    double dVolumeDB;                                       /* volume, in dB */
-    int bSwitch;                                            /* mute state, as a switch value: true (mute off) or false (mute on) */
-    int bVolumeKnown;                                       /* true if the volume was reported at least once */
-    int bSwitchKnown;                                       /* true if the mute state was reported at least once */
-    int bVolumeChanged;                                     /* true if the volume was reported since the last sync */
-    int bSwitchChanged;                                     /* true if the mute state was reported since the last sync */
-    unsigned char chRMEOutput;                              /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
-} DeviceOutputState;
+#include "device-state.h"       /* DeviceOutputState */
 
 /* One controlled output of the RME device while the service runs:
  * its two ALSA user-defined control elements (volume and switch),

@@ -22,15 +22,14 @@
 #include <errno.h>                                          /* for errno, EINTR, etc. */
 #include <getopt.h>                                         /* for getopt_long(), optarg, optind */
 #include <poll.h>                                           /* for ppoll() */
-#include <signal.h>                                         /* for sig* */
 #include <stdio.h>                                          /* for stderr, stdout, etc. */
 #include <string.h>                                         /* for str* */
-#include <time.h>                                           /* for clock_gettime() */
 
 #include "alsa-helpers.h"                                   /* ALSA card helpers */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
 #include "configuration-file.h"                             /* JSON configuration file helpers */
 #include "constants.h"                                      /* shared constants */
+#include "device-state.h"                                   /* device state reader */
 #include "error-helpers.h"                                  /* error codes */
 #include "exit-codes.h"                                     /* exit codes */
 #include "log-helpers.h"                                    /* log helpers */
@@ -38,6 +37,7 @@
 #include "output-control.h"                                 /* output controls */
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
 #include "rme-devices.h"                                    /* RME device family helpers */
+#include "signal-helpers.h"                                 /* termination signals and event wait */
 #include "string-helpers.h"                                 /* string helpers */
 #include "type-helpers.h"                                   /* boolean values */
 
@@ -45,19 +45,6 @@
 /* *************************************************************************
  * Local type declarations
  * ************************************************************************* */
-
-/* Reader of the state of the RME device: the MIDI input,
- * the MIDI SysEx message being assembled from the bytes read from it,
- * and the state reported so far for each output */
-typedef struct {
-    snd_rawmidi_t *midi;                                    /* MIDI input, non-blocking; NULL when closed */
-    DeviceOutputState stLine12;                             /* state reported for line output 1/2 */
-    DeviceOutputState stPhones34;                           /* state reported for phones output 3/4 */
-    size_t cbMessage;                                       /* number of bytes in pchMessage */
-    int bInMessage;                                         /* true between a SysEx start byte and its end byte */
-    unsigned char chRMEDeviceID;                            /* RME device ID */
-    unsigned char pchMessage[SYSEX_MESSAGE_MAX_LENGTH];     /* SysEx message being assembled */
-} DeviceStateReader;
 
 /* Configuration of the service, from the command line options
  * and from the autodetection of the ALSA card, RME device, and MIDI device */
@@ -108,9 +95,6 @@ typedef struct {
  * Global state variables
  * ************************************************************************* */
 
-/* Flag tracking whether the service is running or not */
-static volatile sig_atomic_t gbServiceIsRunning = (sig_atomic_t)BOOL_TRUE;
-
 /* Service configuration */
 static ServiceConfiguration gpConfiguration = {
     .stLine12 = {
@@ -160,631 +144,8 @@ static ServiceConfiguration gpConfiguration = {
 
 
 /* *************************************************************************
- * Device State
- * ************************************************************************* */
-
-/* Wait until at least one of the given poll descriptors is ready,
- * a termination signal arrives, or iTimeoutMs milliseconds have passed
- * (a negative iTimeoutMs means no timeout).
- *
- * Return ERR_OK in all these cases: the caller must test
- * gbServiceIsRunning first, and then the revents of the descriptors,
- * which are all zero unless a descriptor is ready.
- * Return ERR_ERROR_EVENT_WAIT if the wait itself (ppoll) failed,
- * whatever the poll descriptors are.
- *
- * NOTE: this is the only place where the service waits. */
-static int wait_for_events(
-    struct pollfd *pPollDescriptors,
-    nfds_t cPollDescriptors,
-    int iTimeoutMs
-) {
-    int iRet = ERR_OK;
-    int iPollErrno = 0;
-    sigset_t stSignalsToBlock;
-    sigset_t stOriginalMask;
-    struct timespec stTimeout;
-    struct timespec *pTimeout = NULL;
-
-    /* Signals that stop the service, see the signal handler */
-    sigemptyset(&stSignalsToBlock);
-    sigaddset(&stSignalsToBlock, SIGINT);
-    sigaddset(&stSignalsToBlock, SIGTERM);
-
-    if (iTimeoutMs >= 0) {
-        stTimeout.tv_sec = iTimeoutMs / 1000;
-        stTimeout.tv_nsec = (iTimeoutMs % 1000) * 1000000L;
-        pTimeout = &stTimeout;
-    }
-
-    /* ppoll() does not touch the revents if it fails or is not called */
-    for (nfds_t i = 0; i < cPollDescriptors; i++) {
-        pPollDescriptors[i].revents = 0;
-    }
-
-    /* Block the termination signals while testing the flag:
-     * a signal arriving from here on stays pending until ppoll(),
-     * which unblocks it atomically as it starts waiting,
-     * so it cannot be missed. */
-    sigprocmask(SIG_BLOCK, &stSignalsToBlock, &stOriginalMask);
-    if (BOOL_IS_FALSE(gbServiceIsRunning)) {
-        sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
-        return ERR_OK;
-    }
-
-    /* Wait for the next event, signal, or timeout,
-     * then restore the signal mask, so that the caller
-     * runs with the termination signals unblocked.
-     * errno is saved first, since sigprocmask() might change it. */
-    iRet = ppoll(
-        pPollDescriptors,
-        cPollDescriptors,
-        pTimeout,
-        &stOriginalMask
-    );
-    iPollErrno = errno;
-    sigprocmask(SIG_SETMASK, &stOriginalMask, NULL);
-
-    if (ERR_SYSCALL_CODE_IS_ERROR(iRet)) {
-        /* ppoll returned an error: inspect its errno */
-        if (iPollErrno == EINTR) {
-            /* system call ppoll interrupted by a signal:
-             * the caller tests the flag again */
-            return ERR_OK;
-        }
-        /* in all other cases (EFAULT, EINVAL, ENOMEM), error out */
-        log_error("Event wait error (ppoll): %s", strerror(iPollErrno));
-        return ERR_ERROR_EVENT_WAIT;
-    }
-
-    return ERR_OK;
-}
-
-/* Return the current value of the monotonic clock, in milliseconds. */
-static long long get_monotonic_time_ms(void) {
-    struct timespec stNow;
-    clock_gettime(CLOCK_MONOTONIC, &stNow);
-    return ((long long)stNow.tv_sec * 1000LL) + (stNow.tv_nsec / 1000000L);
-}
-
-/* Initialize the given device state reader for the device
- * with the given ID: the MIDI input is closed, no message is
- * being assembled, and nothing is known about the outputs. */
-static void init_device_state_reader(
-    DeviceStateReader *pReader,
-    unsigned char chRMEDeviceID
-) {
-    memset(pReader, 0, sizeof(*pReader));
-    pReader->chRMEDeviceID = chRMEDeviceID;
-    pReader->stLine12.chRMEOutput = RME_PARAM_LINE;
-    pReader->stPhones34.chRMEOutput = RME_PARAM_PHONES;
-}
-
-/* Open the MIDI input of the given MIDI device.
- *
- * Return ERR_OK on success, or an error otherwise,
- * for instance if the MIDI input is in use by another process. */
-static int open_device_state_reader(
-    DeviceStateReader *pReader,
-    const char *szMIDIDevice
-) {
-    int iRet = ERR_OK;
-
-    /* NOTE: the MIDI input can be opened by one process at a time.
-     *       With the flag SND_RAWMIDI_NONBLOCK the open fails at once
-     *       (-EBUSY) if the MIDI input is in use, instead of sleeping
-     *       until it is free, and the reads never wait for data. */
-    iRet = snd_rawmidi_open(
-        &(pReader->midi),
-        NULL,
-        szMIDIDevice,
-        SND_RAWMIDI_NONBLOCK
-    );
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Cannot open MIDI device '%s' for reading: %s",
-            szMIDIDevice,
-            snd_strerror(iRet)
-        );
-        pReader->midi = NULL;
-        return ERR_ERROR_GENERIC;
-    }
-    log_verbose("Opened MIDI device '%s' for reading", szMIDIDevice);
-    return ERR_OK;
-}
-
-/* Close the MIDI input of the given device state reader, if open.
- * The state reported so far for each output is not modified. */
-static void close_device_state_reader(DeviceStateReader *pReader) {
-    if (pReader->midi == NULL) {
-        return;
-    }
-    snd_rawmidi_close(pReader->midi);
-    pReader->midi = NULL;
-    log_verbose("Closed raw MIDI input object");
-}
-
-/* Return the state of the given RME output held by the reader,
- * or NULL if chRMEOutput is not one of the outputs. */
-static DeviceOutputState *get_device_output_state(
-    DeviceStateReader *pReader,
-    unsigned char chRMEOutput
-) {
-    if (chRMEOutput == pReader->stLine12.chRMEOutput) {
-        return &(pReader->stLine12);
-    }
-    if (chRMEOutput == pReader->stPhones34.chRMEOutput) {
-        return &(pReader->stPhones34);
-    }
-    return NULL;
-}
-
-/* Parse the complete MIDI SysEx message held by the reader,
- * storing the volume and the mute state of the outputs that it carries.
- *
- * Only the messages carrying parameters, sent by the device
- * with the ID of the reader, are considered; any other message
- * (e.g., the status message sent every second) is ignored.
- *
- * NOTE: this function and parse_device_midi_byte() only touch
- *       the reader: they use neither the MIDI device nor the ALSA card. */
-static void parse_device_sysex_message(DeviceStateReader *pReader) {
-    /* Example: parameters sent by RME ADI 2/4 PRO SE (excerpt)
-
-       F0 00 20 0D 73 01 ... 1B 1B 73 1B 20 00 1B 40 00 1B 60 00 ... F7
-       -- -------- -- --     -------- -------- -------- --------     --
-       ^  ^        ^  ^      ^        ^        ^        ^            ^
-       |  |        |  |      |        |        |        |            |
-       |  |        |  |      |        |        |        |            +- SysEx end (0xF7)
-       |  |        |  |      |        |        |        +- line 1/2 (0x1B), mute (0x60), off (0x00)
-       |  |        |  |      |        |        +- line 1/2 (0x1B), balance (0x40): ignored
-       |  |        |  |      |        +- line 1/2 (0x1B), lock volume (0x20): ignored
-       |  |        |  |      +- line 1/2 (0x1B), volume (0x00), -52.5 dB
-       |  |        |  +- parameters (0x01)
-       |  |        +- ADI 2/4 PRO SE (0x73)
-       |  +- RME ID (0x00 0x20 0x0D)
-       +- SysEx start (0xF0)
-
-    */
-    const unsigned char *pchMessage = pReader->pchMessage;
-    size_t cbBody = 0;
-    DeviceOutputState *pDeviceOutputState = NULL;
-    unsigned char chHigh = 0;
-    unsigned char chLow = 0;
-    int iValue = 0;
-
-    if (
-        (pReader->cbMessage < (RME_SYSEX_HEADER_LENGTH + 1)) ||
-        (pchMessage[1] != RME_SYSEX_MANUFACTURER_ID_0) ||
-        (pchMessage[2] != RME_SYSEX_MANUFACTURER_ID_1) ||
-        (pchMessage[3] != RME_SYSEX_MANUFACTURER_ID_2) ||
-        (pchMessage[4] != pReader->chRMEDeviceID) ||
-        (pchMessage[5] != RME_SYSEX_COMMAND_PARAMETERS)
-    ) {
-        /* not a parameters message from our device: ignore it */
-        return;
-    }
-
-    /* The body, between the header and the SysEx end byte,
-     * must be made of whole containers */
-    cbBody = pReader->cbMessage - RME_SYSEX_HEADER_LENGTH - 1;
-    if ((cbBody % RME_PARAM_CONTAINER_LENGTH) != 0) {
-        /* malformed message: ignore it */
-        return;
-    }
-
-    /* NOTE: the containers must be walked from the start of the body,
-     *       without searching for the bytes of the outputs,
-     *       which can also occur as value bytes of other parameters. */
-    for (
-        size_t i = RME_SYSEX_HEADER_LENGTH;
-        i < (RME_SYSEX_HEADER_LENGTH + cbBody);
-        i += RME_PARAM_CONTAINER_LENGTH
-    ) {
-        pDeviceOutputState = get_device_output_state(pReader, pchMessage[i]);
-        if (pDeviceOutputState == NULL) {
-            /* not a parameter of one of the outputs: skip it */
-            continue;
-        }
-        chHigh = pchMessage[i + 1];
-        chLow = pchMessage[i + 2];
-
-        if ((chHigh & RME_PARAM_INDEX_MASK) == RME_PARAM_VOLUME) {
-            pDeviceOutputState->dVolumeDB = convert_sysex_bytes_to_db(chHigh, chLow);
-            pDeviceOutputState->bVolumeKnown = BOOL_TRUE;
-            pDeviceOutputState->bVolumeChanged = BOOL_TRUE;
-            log_verbose(
-                "READ MIDI SysEx: %02X %02X %02X (volume: %.1f dB, output: %s)",
-                pchMessage[i],
-                chHigh,
-                chLow,
-                pDeviceOutputState->dVolumeDB,
-                get_output_name(pDeviceOutputState->chRMEOutput)
-            );
-        } else if ((chHigh & RME_PARAM_INDEX_MASK) == RME_PARAM_MUTE) {
-            iValue = (
-                ((chHigh & RME_PARAM_VALUE_HIGH_MASK) << 7) |
-                (chLow & RME_PARAM_VALUE_LOW_MASK)
-            );
-            if ((iValue != RME_VALUE_MUTE_OFF) && (iValue != RME_VALUE_MUTE_ON)) {
-                /* neither off nor on: skip it */
-                continue;
-            }
-            /* the switch is enabled when the mute is off */
-            pDeviceOutputState->bSwitch = (
-                (iValue == RME_VALUE_MUTE_OFF) ? BOOL_TRUE : BOOL_FALSE
-            );
-            pDeviceOutputState->bSwitchKnown = BOOL_TRUE;
-            pDeviceOutputState->bSwitchChanged = BOOL_TRUE;
-            log_verbose(
-                "READ MIDI SysEx: %02X %02X %02X (mute: %s, output: %s)",
-                pchMessage[i],
-                chHigh,
-                chLow,
-                (iValue == RME_VALUE_MUTE_ON) ? "on" : "off",
-                get_output_name(pDeviceOutputState->chRMEOutput)
-            );
-        }
-        /* any other parameter (lock volume, balance): skip it */
-    }
-}
-
-/* Feed one byte read from the MIDI input to the reader,
- * which assembles the MIDI SysEx messages, possibly received
- * in several chunks, and parses each of them when it is complete. */
-static void parse_device_midi_byte(
-    DeviceStateReader *pReader,
-    unsigned char chByte
-) {
-    if (chByte >= RME_SYSEX_REALTIME_MIN) {
-        /* MIDI real-time byte, which can occur anywhere,
-         * even inside a SysEx message: skip it */
-        return;
-    }
-
-    if (chByte == RME_SYSEX_START) {
-        /* start a new message, dropping any incomplete one */
-        pReader->pchMessage[0] = chByte;
-        pReader->cbMessage = 1;
-        pReader->bInMessage = BOOL_TRUE;
-        return;
-    }
-
-    if (BOOL_IS_FALSE(pReader->bInMessage)) {
-        /* not inside a SysEx message: skip the byte */
-        return;
-    }
-
-    if (chByte == RME_SYSEX_END) {
-        /* the message is complete: parse it */
-        pReader->pchMessage[pReader->cbMessage] = chByte;
-        pReader->cbMessage += 1;
-        parse_device_sysex_message(pReader);
-        pReader->cbMessage = 0;
-        pReader->bInMessage = BOOL_FALSE;
-        return;
-    }
-
-    if (
-        /* any other status byte ends the message without completing it */
-        (chByte & RME_SYSEX_STATUS_BIT) ||
-        /* the message is too long: no room left for the SysEx end byte */
-        (pReader->cbMessage >= (SYSEX_MESSAGE_MAX_LENGTH - 1))
-    ) {
-        /* drop the message */
-        pReader->cbMessage = 0;
-        pReader->bInMessage = BOOL_FALSE;
-        return;
-    }
-
-    pReader->pchMessage[pReader->cbMessage] = chByte;
-    pReader->cbMessage += 1;
-}
-
-/* Read all the bytes available on the MIDI input, without waiting.
- *
- * If bParse is true, the bytes are fed to the parser of the reader;
- * otherwise, they are dropped.
- * If pcbRead is not NULL, the number of bytes read is stored in it.
- * bAtStartup tells whether the function is called at startup (true)
- * or from the monitor loop (false).
- *
- * Return ERR_OK if no error occurred,
- * ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP or
- * ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP (depending on
- * bAtStartup) if the MIDI device is no longer available,
- * or a generic error otherwise. */
-static int read_device_midi_bytes(
-    DeviceStateReader *pReader,
-    int bParse,
-    size_t *pcbRead,
-    int bAtStartup
-) {
-    unsigned char pchBuffer[MIDI_READ_BUFFER_LENGTH];
-    ssize_t cbRead = 0;
-    size_t cbTotal = 0;
-    int iRet = ERR_OK;
-
-    for (;;) {
-        cbRead = snd_rawmidi_read(pReader->midi, pchBuffer, sizeof(pchBuffer));
-        if ((cbRead == 0) || (cbRead == -EAGAIN) || (cbRead == -EINTR)) {
-            /* no more bytes available, or interrupted by a signal */
-            break;
-        }
-        if (cbRead == -ENODEV) {
-            /* same as the POLLERR | POLLHUP | POLLNVAL case
-             * of the MIDI input in the monitor loop */
-            if (BOOL_IS_TRUE(bAtStartup)) {
-                log_error("The MIDI device was disconnected at startup (MIDI read: ENODEV)");
-                iRet = ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP;
-            } else {
-                log_error("The MIDI device was disconnected in the monitor loop (MIDI read: ENODEV)");
-                iRet = ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP;
-            }
-            break;
-        }
-        if (ERR_ALSA_CODE_IS_ERROR(cbRead)) {
-            log_error("READ MIDI SysEx failed: %s", snd_strerror(cbRead));
-            iRet = ERR_ERROR_GENERIC;
-            break;
-        }
-        cbTotal += (size_t)cbRead;
-        if (BOOL_IS_TRUE(bParse)) {
-            for (ssize_t i = 0; i < cbRead; i++) {
-                parse_device_midi_byte(pReader, pchBuffer[i]);
-            }
-        }
-    }
-
-    if (pcbRead != NULL) {
-        *pcbRead = cbTotal;
-    }
-    return iRet;
-}
-
-/* Read all the bytes available on the MIDI input, without waiting,
- * updating the state of the outputs held by the reader
- * with the volume and mute state reported by the device.
- *
- * bAtStartup tells whether the function is called at startup (true)
- * or from the monitor loop (false).
- *
- * Return ERR_OK if no error occurred, or an error otherwise,
- * see read_device_midi_bytes(). */
-static int read_device_state(DeviceStateReader *pReader, int bAtStartup) {
-    return read_device_midi_bytes(pReader, BOOL_TRUE, NULL, bAtStartup);
-}
-
-/* Wait until the device has sent something on the MIDI input,
- * a termination signal arrives, or iTimeoutMs milliseconds have passed.
- *
- * Return ERR_OK in all these cases: the caller must test
- * gbServiceIsRunning first, and then read the MIDI input.
- * NOTE: this function is only called at startup: the monitor loop
- *       waits for the MIDI input and for the ALSA card at the same time.
- *
- * Return ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP if the MIDI device
- * is no longer available, ERR_ERROR_MIDI_EVENT_POLL if the events
- * of the MIDI input cannot be obtained, or ERR_ERROR_EVENT_WAIT
- * if the wait failed. */
-static int wait_for_device_messages(
-    DeviceStateReader *pReader,
-    int iTimeoutMs
-) {
-    int iPollDescriptorsCount = 0;
-    int iPollDescriptorsReadCount = 0;
-    int iRet = ERR_OK;
-    unsigned short usRevents = 0;
-
-    iPollDescriptorsCount = snd_rawmidi_poll_descriptors_count(pReader->midi);
-    if (iPollDescriptorsCount < 1) {
-        log_error(
-            "Invalid MIDI poll descriptor count: %d",
-            iPollDescriptorsCount
-        );
-        return ERR_ERROR_GENERIC;
-    }
-    struct pollfd pPollDescriptors[iPollDescriptorsCount];
-    memset(pPollDescriptors, 0, sizeof(pPollDescriptors));
-    iPollDescriptorsReadCount = snd_rawmidi_poll_descriptors(
-        pReader->midi,
-        pPollDescriptors,
-        (unsigned int)iPollDescriptorsCount
-    );
-    if (iPollDescriptorsReadCount != iPollDescriptorsCount) {
-        log_error(
-            "Not all MIDI poll descriptors were read. Expected '%d' but got '%d'.",
-            iPollDescriptorsCount,
-            iPollDescriptorsReadCount
-        );
-        return ERR_ERROR_GENERIC;
-    }
-
-    iRet = wait_for_events(
-        pPollDescriptors,
-        (nfds_t)iPollDescriptorsCount,
-        iTimeoutMs
-    );
-    if (ERR_CODE_IS_ERROR(iRet)) {
-        return iRet;
-    }
-
-    iRet = snd_rawmidi_poll_descriptors_revents(
-        pReader->midi,
-        pPollDescriptors,
-        (unsigned int)iPollDescriptorsCount,
-        &usRevents
-    );
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        /* usRevents was not set: error out */
-        log_error("Cannot get the MIDI poll events: %s", snd_strerror(iRet));
-        return ERR_ERROR_MIDI_EVENT_POLL;
-    }
-    if (usRevents & (POLLERR | POLLHUP | POLLNVAL)) {
-        log_error(
-            "The MIDI device was disconnected at startup (MIDI poll events: 0x%04X)",
-            usRevents
-        );
-        return ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP;
-    }
-    return ERR_OK;
-}
-
-/* Discard what the device queued for the MIDI input before it was opened.
- *
- * Once it has received a valid message, the device keeps sending
- * its status and the changes of its parameters, even when nobody
- * is reading them; what it queued in the meantime is delivered
- * as soon as the MIDI input is read for the first time.
- * These messages are stale: a volume they carry might no longer be
- * the volume of the device. They are dropped by reading the MIDI input
- * until it stays silent for DISCARD_STALE_INPUT_QUIET_MS
- * (the device sends its status once per second),
- * for at most DISCARD_STALE_INPUT_TIMEOUT_MS.
- *
- * Return ERR_OK if the MIDI input was drained or a termination signal
- * arrived (the caller must test gbServiceIsRunning),
- * or an error otherwise. */
-static int discard_stale_device_messages(DeviceStateReader *pReader) {
-    long long llDeadline = 0;
-    size_t cbRead = 0;
-    size_t cbDiscarded = 0;
-    int bWaited = BOOL_FALSE;
-    int iRet = ERR_OK;
-
-    llDeadline = get_monotonic_time_ms() + DISCARD_STALE_INPUT_TIMEOUT_MS;
-    for (;;) {
-        /* NOTE: the kernel starts capturing the MIDI input
-         *       at the first read, not when it is opened. */
-        iRet = read_device_midi_bytes(pReader, BOOL_FALSE, &cbRead, BOOL_TRUE);
-        if (ERR_CODE_IS_ERROR(iRet)) {
-            return iRet;
-        }
-        cbDiscarded += cbRead;
-        if (
-            /* nothing arrived during the last wait: the input is silent */
-            (BOOL_IS_TRUE(bWaited) && (cbRead == 0)) ||
-            (get_monotonic_time_ms() >= llDeadline)
-        ) {
-            break;
-        }
-
-        iRet = wait_for_device_messages(pReader, DISCARD_STALE_INPUT_QUIET_MS);
-        if (ERR_CODE_IS_ERROR(iRet)) {
-            return iRet;
-        }
-        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
-            break;
-        }
-        bWaited = BOOL_TRUE;
-    }
-
-    if (cbDiscarded > 0) {
-        log_verbose(
-            "Discarded %zu byte(s) queued by the device on the MIDI input",
-            cbDiscarded
-        );
-    }
-    return ERR_OK;
-}
-
-/* Get the initial state (volume, mute) of the controlled outputs
- * from the ADI-2 device: request all its settings and wait
- * until it has reported the volume and the mute state of each
- * controlled output, for at most GET_INITIAL_STATE_TIMEOUT_MS.
- *
- * The values reported are held by the reader, whose bVolumeKnown
- * and bSwitchKnown flags tell which values were actually received.
- *
- * Return ERR_OK if the wait ended, even if some values are missing,
- * or if a termination signal arrived (the caller must test
- * gbServiceIsRunning); return an error otherwise. */
-static int get_initial_state_from_device(
-    snd_rawmidi_t *midi,
-    DeviceStateReader *pReader,
-    OutputParameters *pOutputParameters[],
-    size_t cOutputParameters
-) {
-    const DeviceOutputState *pDeviceOutputState = NULL;
-    long long llNow = 0;
-    long long llDeadline = 0;
-    int bComplete = BOOL_FALSE;
-    int iRet = ERR_OK;
-
-    log_info("Reading the initial state from the device");
-
-    iRet = send_request_all_settings(midi, pReader->chRMEDeviceID);
-    if (ERR_CODE_IS_ERROR(iRet)) {
-        /* the device cannot answer: do not wait for it */
-        return ERR_OK;
-    }
-
-    llDeadline = get_monotonic_time_ms() + GET_INITIAL_STATE_TIMEOUT_MS;
-    for (;;) {
-        /* Check if everything needed has been reported */
-        bComplete = BOOL_TRUE;
-        for (size_t i = 0; i < cOutputParameters; i++) {
-            if (BOOL_IS_FALSE(pOutputParameters[i]->bControl)) {
-                continue;
-            }
-            pDeviceOutputState = get_device_output_state(
-                pReader,
-                pOutputParameters[i]->chRMEOutput
-            );
-            if (
-                (pDeviceOutputState == NULL) ||
-                BOOL_IS_FALSE(pDeviceOutputState->bVolumeKnown) ||
-                BOOL_IS_FALSE(pDeviceOutputState->bSwitchKnown)
-            ) {
-                bComplete = BOOL_FALSE;
-                break;
-            }
-        }
-        if (BOOL_IS_TRUE(bComplete)) {
-            break;
-        }
-
-        llNow = get_monotonic_time_ms();
-        if (llNow >= llDeadline) {
-            log_info(
-                "The device did not report its whole state within %d ms",
-                GET_INITIAL_STATE_TIMEOUT_MS
-            );
-            break;
-        }
-
-        iRet = wait_for_device_messages(pReader, (int)(llDeadline - llNow));
-        if (ERR_CODE_IS_ERROR(iRet)) {
-            return iRet;
-        }
-        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
-            return ERR_OK;
-        }
-        iRet = read_device_state(pReader, BOOL_TRUE);
-        if (ERR_CODE_IS_ERROR(iRet)) {
-            return iRet;
-        }
-    }
-
-    /* What was reported is the initial state, not a change to be synced */
-    pReader->stLine12.bVolumeChanged = BOOL_FALSE;
-    pReader->stLine12.bSwitchChanged = BOOL_FALSE;
-    pReader->stPhones34.bVolumeChanged = BOOL_FALSE;
-    pReader->stPhones34.bSwitchChanged = BOOL_FALSE;
-
-    return ERR_OK;
-}
-
-
-/* *************************************************************************
  * Monitor Loop
  * ************************************************************************* */
-
-/* Signal handler for the monitor loop */
-static void monitor_loop_signal_handler(int iSignal) {
-    (void)iSignal;
-    gbServiceIsRunning = (sig_atomic_t)BOOL_FALSE;
-}
 
 /* Validate the value of a volume UDCE,
  * returning true if OK, and false otherwise */
@@ -930,7 +291,7 @@ static int process_control_events(
     /* Allocate stack memory for the event */
     snd_ctl_event_alloca(&event);
 
-    while (BOOL_IS_TRUE(gbServiceIsRunning)) {
+    while (BOOL_IS_TRUE(is_service_running())) {
         iRet = snd_ctl_read(ctl, event);
         if ((iRet == 0) || (iRet == -EAGAIN) || (iRet == -EINTR)) {
             /* no more pending events, or interrupted by a signal */
@@ -1145,8 +506,8 @@ static int monitor_loop(
         if (ERR_CODE_IS_ERROR(iRet)) {
             return iRet;
         }
-        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
-            /* the signal handler set gbServiceIsRunning to false:
+        if (BOOL_IS_FALSE(is_service_running())) {
+            /* a termination signal arrived:
              * leave the monitor loop */
             break;
         }
@@ -1282,7 +643,7 @@ static int monitor_loop(
             }
         }
 
-    } /* end of for (;;), left when gbServiceIsRunning is false */
+    } /* end of for (;;), left when is_service_running() is false */
 
     return ERR_OK;
 }
@@ -2195,14 +1556,8 @@ int main(int argc, char *argv[]) {
         goto cleanup;
     }
 
-    /* Set up signal handlers, without setting SA_RESTART
-     * so that ppoll() returns EINTR when interrupted. */
-    struct sigaction sa;
-    memset(&sa, 0, sizeof(sa));
-    sa.sa_handler = monitor_loop_signal_handler;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, NULL);
-    sigaction(SIGTERM, &sa, NULL);
+    /* Set up the handlers of the termination signals */
+    install_termination_signal_handlers();
 
     /* Ensure that the device ID and card number are set,
      * possibly autodetecting them if not set by the user. */
@@ -2325,21 +1680,32 @@ int main(int argc, char *argv[]) {
         iRet = discard_stale_device_messages(&stDeviceStateReader);
         if (
             ERR_CODE_IS_OK(iRet) &&
-            BOOL_IS_TRUE(gbServiceIsRunning) &&
+            BOOL_IS_TRUE(is_service_running()) &&
             BOOL_IS_TRUE(gpConfiguration.bInitializeStateFromDevice)
         ) {
+            /* wait for the state of the controlled outputs only */
+            unsigned char pchRMEOutputs[
+                sizeof(pOutputParameters) / sizeof(pOutputParameters[0])
+            ];
+            size_t cRMEOutputs = 0;
+            for (size_t i = 0; i < cOutputControls; i++) {
+                if (BOOL_IS_TRUE(pOutputParameters[i]->bControl)) {
+                    pchRMEOutputs[cRMEOutputs] = pOutputParameters[i]->chRMEOutput;
+                    cRMEOutputs += 1;
+                }
+            }
             iRet = get_initial_state_from_device(
                 midi,
                 &stDeviceStateReader,
-                pOutputParameters,
-                cOutputControls
+                pchRMEOutputs,
+                cRMEOutputs
             );
         }
         if (ERR_CODE_IS_ERROR(iRet)) {
             iExitCode = get_exit_code_for_error(iRet, EXIT_ERROR_GENERIC);
             goto cleanup;
         }
-        if (BOOL_IS_FALSE(gbServiceIsRunning)) {
+        if (BOOL_IS_FALSE(is_service_running())) {
             /* a termination signal arrived while reading the device:
              * exit without sending anything to it */
             log_info("Terminated while reading the state of the device");

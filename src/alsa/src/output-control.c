@@ -20,6 +20,7 @@
 
 #include "alsa-helpers.h"                   /* ALSA card and control element helpers */
 #include "constants.h"                      /* UDCE_NAME_MAX_LENGTH */
+#include "device-state.h"                   /* DeviceOutputState */
 #include "error-helpers.h"                  /* error codes */
 #include "log-helpers.h"                    /* log helpers */
 #include "midi-helpers.h"                   /* MIDI helpers */

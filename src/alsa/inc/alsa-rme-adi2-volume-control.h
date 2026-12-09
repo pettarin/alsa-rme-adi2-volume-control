@@ -20,7 +20,6 @@
 #define ALSA_RME_ADI2_VOLUME_CONTROL_H
 
 #include "constants.h"
-#include "rme-adi2.h"
 #include "type-helpers.h"
 
 /* Program version */
@@ -43,13 +42,8 @@
 #define UDCE_PHONES34_VOLUME_NAME                           "Phones Output 3/4 Playback Volume"
 #define UDCE_PHONES34_SWITCH_NAME                           "Phones Output 3/4 Playback Switch"
 
-/* Constants used to read the state of the RME device */
-#define DISCARD_STALE_INPUT_QUIET_MS                        50                                  /* The MIDI input is clean after being silent for this time, in ms */
-#define DISCARD_STALE_INPUT_TIMEOUT_MS                      500                                 /* Max time, in ms, spent discarding what was queued on the MIDI input */
-#define GET_INITIAL_STATE_TIMEOUT_MS                        2000                                /* Max time, in ms, to wait for the device to report its initial state */
+/* Constants used in the monitor loop */
 #define IGNORED_ERROR_RETRY_DELAY_MS                        1000                                /* Time, in ms, the monitor loop waits after an ignored error before trying again */
-#define MIDI_READ_BUFFER_LENGTH                             256                                 /* Length, in bytes, of the buffer used to read from the MIDI device */
-#define SYSEX_MESSAGE_MAX_LENGTH                            (RME_SYSEX_MAX_LENGTH + 2)          /* Length, in bytes, of the buffer holding one SysEx message sent by the device */
 
 /* CLI/service configuration default values */
 #define DEFAULT_ADD_DB_METADATA                             BOOL_FALSE
