@@ -16,18 +16,18 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <alsa/asoundlib.h>                 /* for snd_ctl*, snd_rawmidi_t */
+#include <alsa/asoundlib.h>     /* for snd_ctl*, snd_rawmidi_t */
 
-#include "alsa-helpers.h"                   /* ALSA card and control element helpers */
-#include "constants.h"                      /* UDCE_NAME_MAX_LENGTH */
-#include "device-state.h"                   /* DeviceOutputState */
-#include "error-helpers.h"                  /* error codes */
-#include "log-helpers.h"                    /* log helpers */
-#include "midi-helpers.h"                   /* MIDI helpers */
-#include "output-control.h"                 /* output controls */
-#include "rme-adi2.h"                       /* RME ADI-2 specific constants */
-#include "string-helpers.h"                 /* string helpers */
-#include "type-helpers.h"                   /* boolean values */
+#include "alsa-helpers.h"       /* ALSA card and control element helpers */
+#include "constants.h"          /* UDCE_NAME_MAX_LENGTH */
+#include "device-state.h"       /* DeviceOutputState */
+#include "error-helpers.h"      /* error codes */
+#include "log-helpers.h"        /* log helpers */
+#include "midi-helpers.h"       /* MIDI helpers */
+#include "output-control.h"     /* output controls */
+#include "rme-adi2.h"           /* RME ADI-2 specific constants */
+#include "string-helpers.h"     /* string helpers */
+#include "type-helpers.h"       /* boolean values */
 
 
 /* *************************************************************************

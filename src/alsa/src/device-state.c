@@ -16,19 +16,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <alsa/asoundlib.h>                 /* for snd_rawmidi* */
-#include <errno.h>                          /* for EAGAIN, EINTR, ENODEV */
-#include <poll.h>                           /* for struct pollfd */
-#include <string.h>                         /* for memset() */
-#include <time.h>                           /* for clock_gettime() */
+#include <alsa/asoundlib.h>     /* for snd_rawmidi* */
+#include <errno.h>              /* for EAGAIN, EINTR, ENODEV */
+#include <poll.h>               /* for struct pollfd */
+#include <string.h>             /* for memset() */
+#include <time.h>               /* for clock_gettime() */
 
-#include "device-state.h"                   /* device state reader */
-#include "error-helpers.h"                  /* error codes */
-#include "log-helpers.h"                    /* log helpers */
-#include "midi-helpers.h"                   /* MIDI helpers */
-#include "rme-adi2.h"                       /* RME ADI-2 specific constants */
-#include "signal-helpers.h"                 /* termination signals and event wait */
-#include "type-helpers.h"                   /* boolean values */
+#include "device-state.h"       /* device state reader */
+#include "error-helpers.h"      /* error codes */
+#include "log-helpers.h"        /* log helpers */
+#include "midi-helpers.h"       /* MIDI helpers */
+#include "rme-adi2.h"           /* RME ADI-2 specific constants */
+#include "signal-helpers.h"     /* termination signals and event wait */
+#include "type-helpers.h"       /* boolean values */
 
 
 /* *************************************************************************

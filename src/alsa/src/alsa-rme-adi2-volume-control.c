@@ -16,27 +16,27 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <alsa/asoundlib.h>                                 /* for snd* */
-#include <getopt.h>                                         /* for getopt_long(), optarg, optind */
-#include <stdio.h>                                          /* for stderr, stdout, etc. */
-#include <string.h>                                         /* for str* */
+#include <alsa/asoundlib.h>                             /* for snd* */
+#include <getopt.h>                                     /* for getopt_long(), optarg, optind */
+#include <stdio.h>                                      /* for stderr, stdout, etc. */
+#include <string.h>                                     /* for str* */
 
-#include "alsa-helpers.h"                                   /* ALSA card helpers */
-#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
-#include "configuration-file.h"                             /* JSON configuration file helpers */
-#include "constants.h"                                      /* shared constants */
-#include "device-state.h"                                   /* device state reader */
-#include "error-helpers.h"                                  /* error codes */
-#include "exit-codes.h"                                     /* exit codes */
-#include "log-helpers.h"                                    /* log helpers */
-#include "midi-helpers.h"                                   /* MIDI helpers */
-#include "monitor-loop.h"                                   /* monitor loop */
-#include "output-control.h"                                 /* output controls */
-#include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
-#include "rme-devices.h"                                    /* RME device family helpers */
-#include "signal-helpers.h"                                 /* termination signals and event wait */
-#include "string-helpers.h"                                 /* string helpers */
-#include "type-helpers.h"                                   /* boolean values */
+#include "alsa-helpers.h"                               /* ALSA card helpers */
+#include "alsa-rme-adi2-volume-control.h"               /* service constants and macros */
+#include "configuration-file.h"                         /* JSON configuration file helpers */
+#include "constants.h"                                  /* shared constants */
+#include "device-state.h"                               /* device state reader */
+#include "error-helpers.h"                              /* error codes */
+#include "exit-codes.h"                                 /* exit codes */
+#include "log-helpers.h"                                /* log helpers */
+#include "midi-helpers.h"                               /* MIDI helpers */
+#include "monitor-loop.h"                               /* monitor loop */
+#include "output-control.h"                             /* output controls */
+#include "rme-adi2.h"                                   /* RME ADI-2 specific constants */
+#include "rme-devices.h"                                /* RME device family helpers */
+#include "signal-helpers.h"                             /* termination signals and event wait */
+#include "string-helpers.h"                             /* string helpers */
+#include "type-helpers.h"                               /* boolean values */
 
 
 /* *************************************************************************
@@ -46,45 +46,45 @@
 /* Configuration of the service, from the command line options
  * and from the autodetection of the ALSA card, RME device, and MIDI device */
 typedef struct {
-    OutputParameters stLine12;                              /* parameters of line output 1/2 */
-    OutputParameters stPhones34;                            /* parameters of phones output 3/4 */
-    char szCardHw[CARD_HW_MAX_LENGTH];                      /* ALSA card identifier as "hw:N"; set from iCardNumber */
-    char szMIDIDevice[MIDI_DEVICE_MAX_LENGTH];              /* MIDI device (e.g., "hw:N,x,y"), or MIDI_DEVICE_AUTODETECT */
+    OutputParameters stLine12;                          /* parameters of line output 1/2 */
+    OutputParameters stPhones34;                        /* parameters of phones output 3/4 */
+    char szCardHw[CARD_HW_MAX_LENGTH];                  /* ALSA card identifier as "hw:N"; set from iCardNumber */
+    char szMIDIDevice[MIDI_DEVICE_MAX_LENGTH];          /* MIDI device (e.g., "hw:N,x,y"), or MIDI_DEVICE_AUTODETECT */
     char szDeviceName[DEVICE_NAME_MAX_LENGTH];          /* RME device name, or DEVICE_NAME_AUTODETECT */
-    int iCardNumber;                                        /* ALSA card number, or CARD_NUMBER_NOT_SET */
-    int iDeviceID;                                          /* RME device ID, or DEVICE_ID_NOT_SET */
-    int bAddDBMetadata;                                     /* true to add dB metadata to the volume control elements */
-    int bBoundDeviceVolume;                                 /* true to bound the volume of the device to the min/max dB values */
-    int bEnforceALSAVolume;                                 /* true to enforce the exact ALSA volume on the device */
-    int bIgnoreCardErrors;                                  /* true to ignore the errors of the ALSA card in the monitor loop */
-    int bIgnoreMIDIErrors;                                  /* true to ignore the errors of the MIDI input in the monitor loop */
-    int bInitializeStateFromDevice;                         /* true to read the initial state and volume from the device */
-    int bListCards;                                         /* true to list the ALSA cards and exit */
-    int bListDeviceIDs;                                     /* true to list the supported device IDs and exit */
-    int bListDeviceNames;                                   /* true to list the supported device names and exit */
-    int bListMIDIDevices;                                   /* true to list the MIDI devices and exit */
-    int bLockCard;                                          /* true to lock the ALSA card, allowing one instance per card */
-    int bPrintExitCodes;                                    /* true to print the exit codes and exit */
-    int bPrintLicense;                                      /* true to print the license and exit */
-    int bPrintUsage;                                        /* true to print the usage and exit */
-    int bPrintVersion;                                      /* true to print the version and exit */
-    int bSynchronizeState;                                  /* true to reflect the changes made on the device in the ALSA controls */
-    int bUninstall;                                         /* true to uninstall the control elements and exit */
-    int bUninstallOnExit;                                   /* true to uninstall the control elements when the program exits */
+    int iCardNumber;                                    /* ALSA card number, or CARD_NUMBER_NOT_SET */
+    int iDeviceID;                                      /* RME device ID, or DEVICE_ID_NOT_SET */
+    int bAddDBMetadata;                                 /* true to add dB metadata to the volume control elements */
+    int bBoundDeviceVolume;                             /* true to bound the volume of the device to the min/max dB values */
+    int bEnforceALSAVolume;                             /* true to enforce the exact ALSA volume on the device */
+    int bIgnoreCardErrors;                              /* true to ignore the errors of the ALSA card in the monitor loop */
+    int bIgnoreMIDIErrors;                              /* true to ignore the errors of the MIDI input in the monitor loop */
+    int bInitializeStateFromDevice;                     /* true to read the initial state and volume from the device */
+    int bListCards;                                     /* true to list the ALSA cards and exit */
+    int bListDeviceIDs;                                 /* true to list the supported device IDs and exit */
+    int bListDeviceNames;                               /* true to list the supported device names and exit */
+    int bListMIDIDevices;                               /* true to list the MIDI devices and exit */
+    int bLockCard;                                      /* true to lock the ALSA card, allowing one instance per card */
+    int bPrintExitCodes;                                /* true to print the exit codes and exit */
+    int bPrintLicense;                                  /* true to print the license and exit */
+    int bPrintUsage;                                    /* true to print the usage and exit */
+    int bPrintVersion;                                  /* true to print the version and exit */
+    int bSynchronizeState;                              /* true to reflect the changes made on the device in the ALSA controls */
+    int bUninstall;                                     /* true to uninstall the control elements and exit */
+    int bUninstallOnExit;                               /* true to uninstall the control elements when the program exits */
 } ServiceConfiguration;
 
 /* A command line option with its double value,
  * used by the table-driven validation functions */
 typedef struct {
-    char szOptionName[64];                                  /* name of the command line option */
-    double dValue;                                          /* value of the option */
+    char szOptionName[64];                              /* name of the command line option */
+    double dValue;                                      /* value of the option */
 } StringDoublePair;
 
 /* A command line option with its integer value,
  * used by the table-driven validation functions */
 typedef struct {
-    char szOptionName[64];                                  /* name of the command line option */
-    int iValue;                                             /* value of the option */
+    char szOptionName[64];                              /* name of the command line option */
+    int iValue;                                         /* value of the option */
 } StringIntegerPair;
 
 

@@ -16,18 +16,18 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#define _GNU_SOURCE                         /* for ppoll() */
+#define _GNU_SOURCE             /* for ppoll() */
 
-#include <errno.h>                          /* for errno, EINTR */
-#include <poll.h>                           /* for ppoll(), struct pollfd */
-#include <signal.h>                         /* for sig* */
-#include <string.h>                         /* for memset(), strerror() */
-#include <time.h>                           /* for struct timespec */
+#include <errno.h>              /* for errno, EINTR */
+#include <poll.h>               /* for ppoll(), struct pollfd */
+#include <signal.h>             /* for sig* */
+#include <string.h>             /* for memset(), strerror() */
+#include <time.h>               /* for struct timespec */
 
-#include "error-helpers.h"                  /* error codes */
-#include "log-helpers.h"                    /* log helpers */
-#include "signal-helpers.h"                 /* termination signals and event wait */
-#include "type-helpers.h"                   /* boolean values */
+#include "error-helpers.h"      /* error codes */
+#include "log-helpers.h"        /* log helpers */
+#include "signal-helpers.h"     /* termination signals and event wait */
+#include "type-helpers.h"       /* boolean values */
 
 
 /* Flag tracking whether the service is running or not:

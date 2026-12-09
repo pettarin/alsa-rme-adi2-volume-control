@@ -19,10 +19,10 @@
 #ifndef DEVICE_STATE_H
 #define DEVICE_STATE_H
 
-#include <alsa/asoundlib.h>     /* for snd_rawmidi_t */
-#include <stddef.h>             /* for size_t */
+#include <alsa/asoundlib.h>                                             /* for snd_rawmidi_t */
+#include <stddef.h>                                                     /* for size_t */
 
-#include "rme-adi2.h"           /* RME_SYSEX_MAX_LENGTH */
+#include "rme-adi2.h"                                                   /* for RME_SYSEX_MAX_LENGTH */
 
 /* Constants used to read the state of the RME device */
 #define DISCARD_STALE_INPUT_QUIET_MS    50                              /* The MIDI input is clean after being silent for this time, in ms */
@@ -33,26 +33,26 @@
 
 /* What the RME device last reported for one of its outputs */
 typedef struct {
-    double dVolumeDB;                                       /* volume, in dB */
-    int bSwitch;                                            /* mute state, as a switch value: true (mute off) or false (mute on) */
-    int bVolumeKnown;                                       /* true if the volume was reported at least once */
-    int bSwitchKnown;                                       /* true if the mute state was reported at least once */
-    int bVolumeChanged;                                     /* true if the volume was reported since the last sync */
-    int bSwitchChanged;                                     /* true if the mute state was reported since the last sync */
-    unsigned char chRMEOutput;                              /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
+    double dVolumeDB;                                                   /* volume, in dB */
+    int bSwitch;                                                        /* mute state, as a switch value: true (mute off) or false (mute on) */
+    int bVolumeKnown;                                                   /* true if the volume was reported at least once */
+    int bSwitchKnown;                                                   /* true if the mute state was reported at least once */
+    int bVolumeChanged;                                                 /* true if the volume was reported since the last sync */
+    int bSwitchChanged;                                                 /* true if the mute state was reported since the last sync */
+    unsigned char chRMEOutput;                                          /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
 } DeviceOutputState;
 
 /* Reader of the state of the RME device: the MIDI input,
  * the MIDI SysEx message being assembled from the bytes read from it,
  * and the state reported so far for each output */
 typedef struct {
-    snd_rawmidi_t *midi;                                    /* MIDI input, non-blocking; NULL when closed */
-    DeviceOutputState stLine12;                             /* state reported for line output 1/2 */
-    DeviceOutputState stPhones34;                           /* state reported for phones output 3/4 */
-    size_t cbMessage;                                       /* number of bytes in pchMessage */
-    int bInMessage;                                         /* true between a SysEx start byte and its end byte */
-    unsigned char chRMEDeviceID;                            /* RME device ID */
-    unsigned char pchMessage[SYSEX_MESSAGE_MAX_LENGTH];     /* SysEx message being assembled */
+    snd_rawmidi_t *midi;                                                /* MIDI input, non-blocking; NULL when closed */
+    DeviceOutputState stLine12;                                         /* state reported for line output 1/2 */
+    DeviceOutputState stPhones34;                                       /* state reported for phones output 3/4 */
+    size_t cbMessage;                                                   /* number of bytes in pchMessage */
+    int bInMessage;                                                     /* true between a SysEx start byte and its end byte */
+    unsigned char chRMEDeviceID;                                        /* RME device ID */
+    unsigned char pchMessage[SYSEX_MESSAGE_MAX_LENGTH];                 /* SysEx message being assembled */
 } DeviceStateReader;
 
 /* Close the MIDI input of the given device state reader, if open.

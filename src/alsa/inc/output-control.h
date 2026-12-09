@@ -19,46 +19,46 @@
 #ifndef OUTPUT_CONTROL_H
 #define OUTPUT_CONTROL_H
 
-#include <alsa/asoundlib.h>     /* for snd_ctl*, snd_rawmidi_t */
+#include <alsa/asoundlib.h>                         /* for snd_ctl*, snd_rawmidi_t */
 
-#include "constants.h"          /* UDCE_NAME_MAX_LENGTH */
-#include "device-state.h"       /* DeviceOutputState */
+#include "constants.h"                              /* for UDCE_NAME_MAX_LENGTH */
+#include "device-state.h"                           /* for DeviceOutputState */
 
 /* One controlled output of the RME device while the service runs:
  * its two ALSA user-defined control elements (volume and switch),
  * their current values, and what is still to be sent to the device */
 typedef struct {
-    snd_ctl_elem_id_t *pVolumeID;                           /* ID of the volume control element */
-    snd_ctl_elem_id_t *pSwitchID;                           /* ID of the switch (mute) control element */
-    char szUDCEVolumeName[UDCE_NAME_MAX_LENGTH];            /* name of the volume control element */
-    char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];            /* name of the switch (mute) control element */
-    double dVolumeMaxDB;                                    /* volume, in dB, corresponding to VOL_MAX */
-    double dVolumeMinDB;                                    /* volume, in dB, corresponding to VOL_MIN */
-    int bBoundDeviceVolume;                                 /* true to bound the volume of the device to [dVolumeMinDB, dVolumeMaxDB] */
-    int bDeviceVolumeOutOfRange;                            /* true if the device last reported a volume outside [dVolumeMinDB, dVolumeMaxDB] */
-    int bEnforceALSAVolume;                                 /* true to enforce the exact ALSA volume on the device */
-    int bInitialized;                                       /* true if the control elements have been created */
-    int bSwitch;                                            /* current switch value: true (mute off) or false (mute on) */
-    int bSwitchLast;                                        /* value of bSwitch when the last change was applied */
-    int bSwitchPending;                                     /* true if bSwitch is not on the device yet */
-    int bVolumePending;                                     /* true if iVolume is not on the device yet */
-    int iVolume;                                            /* current volume value, in [VOL_MIN, VOL_MAX] */
-    int iVolumeLast;                                        /* value of iVolume when the last change was applied */
-    unsigned char chRMEDeviceID;                            /* RME device ID */
-    unsigned char chRMEOutput;                              /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
+    snd_ctl_elem_id_t *pVolumeID;                   /* ID of the volume control element */
+    snd_ctl_elem_id_t *pSwitchID;                   /* ID of the switch (mute) control element */
+    char szUDCEVolumeName[UDCE_NAME_MAX_LENGTH];    /* name of the volume control element */
+    char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];    /* name of the switch (mute) control element */
+    double dVolumeMaxDB;                            /* volume, in dB, corresponding to VOL_MAX */
+    double dVolumeMinDB;                            /* volume, in dB, corresponding to VOL_MIN */
+    int bBoundDeviceVolume;                         /* true to bound the volume of the device to [dVolumeMinDB, dVolumeMaxDB] */
+    int bDeviceVolumeOutOfRange;                    /* true if the device last reported a volume outside [dVolumeMinDB, dVolumeMaxDB] */
+    int bEnforceALSAVolume;                         /* true to enforce the exact ALSA volume on the device */
+    int bInitialized;                               /* true if the control elements have been created */
+    int bSwitch;                                    /* current switch value: true (mute off) or false (mute on) */
+    int bSwitchLast;                                /* value of bSwitch when the last change was applied */
+    int bSwitchPending;                             /* true if bSwitch is not on the device yet */
+    int bVolumePending;                             /* true if iVolume is not on the device yet */
+    int iVolume;                                    /* current volume value, in [VOL_MIN, VOL_MAX] */
+    int iVolumeLast;                                /* value of iVolume when the last change was applied */
+    unsigned char chRMEDeviceID;                    /* RME device ID */
+    unsigned char chRMEOutput;                      /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
 } OutputControl;
 
 /* Configuration of one output of the RME device, from the command line:
  * whether it is controlled, its dB range, and its startup values */
 typedef struct {
-    char szUDCEVolumeName[UDCE_NAME_MAX_LENGTH];            /* name of the volume control element */
-    char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];            /* name of the switch (mute) control element */
-    double dMinDB;                                          /* volume, in dB, corresponding to VOL_MIN */
-    double dMaxDB;                                          /* volume, in dB, corresponding to VOL_MAX */
-    int bControl;                                           /* true if the control elements of the output must be created */
-    int iStartupVolume;                                     /* initial volume value, in [VOL_MIN, VOL_MAX] */
-    int bStartupSwitch;                                     /* initial switch value: true (mute off) or false (mute on) */
-    unsigned char chRMEOutput;                              /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
+    char szUDCEVolumeName[UDCE_NAME_MAX_LENGTH];    /* name of the volume control element */
+    char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];    /* name of the switch (mute) control element */
+    double dMinDB;                                  /* volume, in dB, corresponding to VOL_MIN */
+    double dMaxDB;                                  /* volume, in dB, corresponding to VOL_MAX */
+    int bControl;                                   /* true if the control elements of the output must be created */
+    int iStartupVolume;                             /* initial volume value, in [VOL_MIN, VOL_MAX] */
+    int bStartupSwitch;                             /* initial switch value: true (mute off) or false (mute on) */
+    unsigned char chRMEOutput;                      /* RME output: RME_PARAM_LINE or RME_PARAM_PHONES */
 } OutputParameters;
 
 /* Send to the MIDI device the part of the state (mute, volume)

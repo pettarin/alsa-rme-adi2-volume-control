@@ -19,14 +19,14 @@
 #ifndef ALSA_RME_ADI2_VOLUME_CONTROL_H
 #define ALSA_RME_ADI2_VOLUME_CONTROL_H
 
-#include "constants.h"
-#include "type-helpers.h"
+#include "constants.h"                              /* for CARD_HW_NOT_SET, etc. */
+#include "type-helpers.h"                           /* for BOOL_* */
 
 /* Program version */
-#define PROGRAM_VERSION                                     "4.0.0"
-#define PROGRAM_BUILD_DATE                                  "2026-12-10"
+#define PROGRAM_VERSION                             "4.0.0"
+#define PROGRAM_BUILD_DATE                          "2026-12-10"
 
-/* ALSA User-defined control elements.
+/* Names of the ALSA User-defined control elements.
  *
  * The names must be
  * "prefix Playback Volume" and "prefix Playback Switch"
@@ -37,48 +37,48 @@
  * Note that "Playback" is necessary, otherwise the controls
  * will also act for capture (recording), not just playback.
  * */
-#define UDCE_LINE12_VOLUME_NAME                             "Line Output 1/2 Playback Volume"
-#define UDCE_LINE12_SWITCH_NAME                             "Line Output 1/2 Playback Switch"
-#define UDCE_PHONES34_VOLUME_NAME                           "Phones Output 3/4 Playback Volume"
-#define UDCE_PHONES34_SWITCH_NAME                           "Phones Output 3/4 Playback Switch"
+#define UDCE_LINE12_VOLUME_NAME                     "Line Output 1/2 Playback Volume"
+#define UDCE_LINE12_SWITCH_NAME                     "Line Output 1/2 Playback Switch"
+#define UDCE_PHONES34_VOLUME_NAME                   "Phones Output 3/4 Playback Volume"
+#define UDCE_PHONES34_SWITCH_NAME                   "Phones Output 3/4 Playback Switch"
 
-/* CLI/service configuration default values */
-#define DEFAULT_ADD_DB_METADATA                             BOOL_FALSE
-#define DEFAULT_BOUND_DEVICE_VOLUME                         BOOL_TRUE
-#define DEFAULT_CARD_HW                                     CARD_HW_NOT_SET
-#define DEFAULT_CARD_NUMBER                                 CARD_NUMBER_NOT_SET
-#define DEFAULT_DEVICE_ID                                   DEVICE_ID_NOT_SET
-#define DEFAULT_DEVICE_NAME                                 DEVICE_NAME_AUTODETECT
-#define DEFAULT_ENFORCE_ALSA_VOLUME                         BOOL_TRUE
-#define DEFAULT_IGNORE_CARD_ERRORS                          BOOL_FALSE
-#define DEFAULT_IGNORE_MIDI_ERRORS                          BOOL_FALSE
-#define DEFAULT_INITIALIZE_STATE_FROM_DEVICE                BOOL_TRUE
-#define DEFAULT_LIST_CARDS                                  BOOL_FALSE
-#define DEFAULT_LIST_DEVICE_IDS                             BOOL_FALSE
-#define DEFAULT_LIST_DEVICE_NAMES                           BOOL_FALSE
-#define DEFAULT_LIST_MIDI_DEVICES                           BOOL_FALSE
-#define DEFAULT_LOCK_CARD                                   BOOL_TRUE
-#define DEFAULT_MIDI_DEVICE                                 MIDI_DEVICE_AUTODETECT
-#define DEFAULT_PRINT_EXIT_CODES                            BOOL_FALSE
-#define DEFAULT_PRINT_LICENSE                               BOOL_FALSE
-#define DEFAULT_PRINT_USAGE                                 BOOL_FALSE
-#define DEFAULT_PRINT_VERSION                               BOOL_FALSE
-#define DEFAULT_SYNCHRONIZE_STATE                           BOOL_TRUE
-#define DEFAULT_UNINSTALL                                   BOOL_FALSE
-#define DEFAULT_UNINSTALL_ON_EXIT                           BOOL_TRUE
-#define DEFAULT_VERBOSE_LOG                                 BOOL_FALSE
+/* Default values for the service configuration/CLI */
+#define DEFAULT_ADD_DB_METADATA                     BOOL_FALSE
+#define DEFAULT_BOUND_DEVICE_VOLUME                 BOOL_TRUE
+#define DEFAULT_CARD_HW                             CARD_HW_NOT_SET
+#define DEFAULT_CARD_NUMBER                         CARD_NUMBER_NOT_SET
+#define DEFAULT_DEVICE_ID                           DEVICE_ID_NOT_SET
+#define DEFAULT_DEVICE_NAME                         DEVICE_NAME_AUTODETECT
+#define DEFAULT_ENFORCE_ALSA_VOLUME                 BOOL_TRUE
+#define DEFAULT_IGNORE_CARD_ERRORS                  BOOL_FALSE
+#define DEFAULT_IGNORE_MIDI_ERRORS                  BOOL_FALSE
+#define DEFAULT_INITIALIZE_STATE_FROM_DEVICE        BOOL_TRUE
+#define DEFAULT_LIST_CARDS                          BOOL_FALSE
+#define DEFAULT_LIST_DEVICE_IDS                     BOOL_FALSE
+#define DEFAULT_LIST_DEVICE_NAMES                   BOOL_FALSE
+#define DEFAULT_LIST_MIDI_DEVICES                   BOOL_FALSE
+#define DEFAULT_LOCK_CARD                           BOOL_TRUE
+#define DEFAULT_MIDI_DEVICE                         MIDI_DEVICE_AUTODETECT
+#define DEFAULT_PRINT_EXIT_CODES                    BOOL_FALSE
+#define DEFAULT_PRINT_LICENSE                       BOOL_FALSE
+#define DEFAULT_PRINT_USAGE                         BOOL_FALSE
+#define DEFAULT_PRINT_VERSION                       BOOL_FALSE
+#define DEFAULT_SYNCHRONIZE_STATE                   BOOL_TRUE
+#define DEFAULT_UNINSTALL                           BOOL_FALSE
+#define DEFAULT_UNINSTALL_ON_EXIT                   BOOL_TRUE
+#define DEFAULT_VERBOSE_LOG                         BOOL_FALSE
 
-#define DEFAULT_LINE12_CONTROL                              BOOL_TRUE                           /* Default value of the line 1/2 output control: true (create) or false (do not create) */
-#define DEFAULT_LINE12_STARTUP_VOLUME_VALUE                 50                                  /* Default statup volume for line 1/2 output (50 == 50% of [0, 100]) */
-#define DEFAULT_LINE12_STARTUP_SWITCH_VALUE                 BOOL_TRUE                           /* Default value of the line 1/2 output switch: true (mute off) or false (mute on) */
-#define DEFAULT_LINE12_VOLUME_MAX_DB                        (-10.0)                             /* Default max volume, in dB, for line 1/2 output */
-#define DEFAULT_LINE12_VOLUME_MIN_DB                        (-60.0)                             /* Default min volume, in dB, for line 1/2 output */
+#define DEFAULT_LINE12_CONTROL                      BOOL_TRUE                           /* Default value of the line 1/2 output control: true (create) or false (do not create) */
+#define DEFAULT_LINE12_STARTUP_VOLUME_VALUE         50                                  /* Default statup volume for line 1/2 output (50 == 50% of [0, 100]) */
+#define DEFAULT_LINE12_STARTUP_SWITCH_VALUE         BOOL_TRUE                           /* Default value of the line 1/2 output switch: true (mute off) or false (mute on) */
+#define DEFAULT_LINE12_VOLUME_MAX_DB                (-10.0)                             /* Default max volume, in dB, for line 1/2 output */
+#define DEFAULT_LINE12_VOLUME_MIN_DB                (-60.0)                             /* Default min volume, in dB, for line 1/2 output */
 
-#define DEFAULT_PHONES34_CONTROL                            BOOL_TRUE                           /* Default value of the phones 3/4 output control: true (create) or false (do not create) */
-#define DEFAULT_PHONES34_STARTUP_VOLUME_VALUE               50                                  /* Default statup volume for phones 3/4 output (50 == 50% of [0, 100]) */
-#define DEFAULT_PHONES34_STARTUP_SWITCH_VALUE               BOOL_TRUE                           /* Default value of the phones 3/4 output switch: true (mute off) or false (mute on) */
-#define DEFAULT_PHONES34_VOLUME_MAX_DB                      (-40.0)                             /* Default max volume, in dB, for phones 3/4 output */
-#define DEFAULT_PHONES34_VOLUME_MIN_DB                      (-90.0)                             /* Default min volume, in dB, for phones 3/4 output */
+#define DEFAULT_PHONES34_CONTROL                    BOOL_TRUE                           /* Default value of the phones 3/4 output control: true (create) or false (do not create) */
+#define DEFAULT_PHONES34_STARTUP_VOLUME_VALUE       50                                  /* Default statup volume for phones 3/4 output (50 == 50% of [0, 100]) */
+#define DEFAULT_PHONES34_STARTUP_SWITCH_VALUE       BOOL_TRUE                           /* Default value of the phones 3/4 output switch: true (mute off) or false (mute on) */
+#define DEFAULT_PHONES34_VOLUME_MAX_DB              (-40.0)                             /* Default max volume, in dB, for phones 3/4 output */
+#define DEFAULT_PHONES34_VOLUME_MIN_DB              (-90.0)                             /* Default min volume, in dB, for phones 3/4 output */
 
 #endif /* ALSA_RME_ADI2_VOLUME_CONTROL_H guard */
 

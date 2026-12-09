@@ -16,20 +16,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <alsa/asoundlib.h>                 /* for snd_ctl*, snd_rawmidi* */
-#include <errno.h>                          /* for EAGAIN, EINTR, ENODEV */
-#include <poll.h>                           /* for struct pollfd, POLL* */
-#include <string.h>                         /* for memset() */
+#include <alsa/asoundlib.h>     /* for snd_ctl*, snd_rawmidi* */
+#include <errno.h>              /* for EAGAIN, EINTR, ENODEV */
+#include <poll.h>               /* for struct pollfd, POLL* */
+#include <string.h>             /* for memset() */
 
-#include "alsa-helpers.h"                   /* ALSA card and control element helpers */
-#include "constants.h"                      /* shared constants */
-#include "device-state.h"                   /* device state reader */
-#include "error-helpers.h"                  /* error codes */
-#include "log-helpers.h"                    /* log helpers */
-#include "monitor-loop.h"                   /* monitor loop */
-#include "output-control.h"                 /* output controls */
-#include "signal-helpers.h"                 /* termination signals and event wait */
-#include "type-helpers.h"                   /* boolean values */
+#include "alsa-helpers.h"       /* ALSA card and control element helpers */
+#include "constants.h"          /* shared constants */
+#include "device-state.h"       /* device state reader */
+#include "error-helpers.h"      /* error codes */
+#include "log-helpers.h"        /* log helpers */
+#include "monitor-loop.h"       /* monitor loop */
+#include "output-control.h"     /* output controls */
+#include "signal-helpers.h"     /* termination signals and event wait */
+#include "type-helpers.h"       /* boolean values */
 
 
 /* *************************************************************************

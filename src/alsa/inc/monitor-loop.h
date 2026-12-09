@@ -19,14 +19,14 @@
 #ifndef MONITOR_LOOP_H
 #define MONITOR_LOOP_H
 
-#include <alsa/asoundlib.h>     /* for snd_ctl_t, snd_rawmidi_t */
-#include <stddef.h>             /* for size_t */
+#include <alsa/asoundlib.h>                     /* for snd_ctl_t, snd_rawmidi_t */
+#include <stddef.h>                             /* for size_t */
 
-#include "device-state.h"       /* DeviceStateReader */
-#include "output-control.h"     /* OutputControl */
+#include "device-state.h"                       /* for DeviceStateReader */
+#include "output-control.h"                     /* for OutputControl */
 
 /* Constants used in the monitor loop */
-#define IGNORED_ERROR_RETRY_DELAY_MS    1000                            /* Time, in ms, the monitor loop waits after an ignored error before trying again */
+#define IGNORED_ERROR_RETRY_DELAY_MS    1000    /* Time, in ms, the monitor loop waits after an ignored error before trying again */
 
 /* Monitor loop (main service loop).
  *
