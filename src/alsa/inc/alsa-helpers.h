@@ -33,10 +33,10 @@
  *
  * On input, *piDeviceID is the device ID or DEVICE_ID_NOT_SET,
  * *piCardNumber is the card number or CARD_NUMBER_NOT_SET,
- * and szDeviceName is the device name or DEVICE_NAME_AUTODETECT.
+ * and szDeviceName is the device name or RME_DEVICE_NAME_AUTODETECT.
  * On output, those not set are replaced by the values determined,
  * and szDeviceName by the name of the family of the device found;
- * szDeviceName must be a buffer of DEVICE_NAME_MAX_LENGTH bytes.
+ * szDeviceName must be a buffer of RME_DEVICE_NAME_MAX_LENGTH bytes.
  *
  * Return ERR_OK if both the device ID and the card number
  * could be determined, otherwise return an error. */

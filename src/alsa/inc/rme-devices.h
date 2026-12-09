@@ -34,7 +34,7 @@ typedef struct {
  * used by the functions that print the list of device IDs and names.
  *
  * The iProbeOrder is the order in which the families are probed
- * when the device name is DEVICE_NAME_AUTODETECT (i.e., "autodetect"),
+ * when the device name is RME_DEVICE_NAME_AUTODETECT (i.e., "autodetect"),
  * lower values first, first matching card is selected.
  *
  * The iProbeOrder values must be exactly 0, 1, ..., (count - 1),

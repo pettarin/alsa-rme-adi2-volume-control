@@ -112,7 +112,7 @@ typedef struct {
     OutputParameters stPhones34;                            /* parameters of phones output 3/4 */
     char szCardHw[CARD_HW_MAX_LENGTH];                      /* ALSA card identifier as "hw:N"; set from iCardNumber */
     char szMIDIDevice[MIDI_DEVICE_MAX_LENGTH];              /* MIDI device (e.g., "hw:N,x,y"), or MIDI_DEVICE_AUTODETECT */
-    char szDeviceName[DEVICE_NAME_MAX_LENGTH];              /* RME device name, or DEVICE_NAME_AUTODETECT */
+    char szDeviceName[RME_DEVICE_NAME_MAX_LENGTH];              /* RME device name, or RME_DEVICE_NAME_AUTODETECT */
     int iCardNumber;                                        /* ALSA card number, or CARD_NUMBER_NOT_SET */
     int iDeviceID;                                          /* RME device ID, or DEVICE_ID_NOT_SET */
     int bAddDBMetadata;                                     /* true to add dB metadata to the volume control elements */
@@ -2455,7 +2455,7 @@ static int validate_min_max_db_values(void) {
 
 static void print_device_names(void) {
     fprintf(stdout, "RME Product Family (Device Name)\n");
-    fprintf(stdout, "- '%s'\n", DEVICE_NAME_AUTODETECT);
+    fprintf(stdout, "- '%s'\n", RME_DEVICE_NAME_AUTODETECT);
     for (size_t i = 0; i < DEVICE_FAMILIES_COUNT; i++) {
         fprintf(
             stdout,
@@ -2522,7 +2522,7 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
     fprintf(pStream, "  %s --list-cards\n", sProgramName);
     fprintf(pStream, "  %s --list-midi-devices\n", sProgramName);
     fprintf(pStream, "  %s --uninstall\n", sProgramName);
-    fprintf(pStream, "  %s --verbose --device-name \"%s\"\n", sProgramName, DEVICE_NAME_RME_ADI2_DAC);
+    fprintf(pStream, "  %s --verbose --device-name \"%s\"\n", sProgramName, RME_DEVICE_NAME_ADI2_DAC);
     fprintf(pStream, "  %s --card-number 1 --device-id 0x%02X --line12-min-db -25.0 --line12-max-db 0.0 --initialize-state-from-device 0 --line12-volume 70 --line12-switch 1 --no-phones34\n", sProgramName, RME_DEVICE_FAMILY_ADI24_PRO);
 }
 
@@ -2745,7 +2745,7 @@ static int apply_option(
             break;
         case 'd':
             if (BOOL_IS_FALSE(parse_fixed_size_string_option(
-                "--device-name", szValue, DEVICE_NAME_MAX_LENGTH, gpConfiguration.szDeviceName
+                "--device-name", szValue, RME_DEVICE_NAME_MAX_LENGTH, gpConfiguration.szDeviceName
             ))) {
                 return ERR_ERROR_INVALID_ARGUMENT;
             }

@@ -49,6 +49,15 @@
 #define RME_DEVICE_ADI24_PRO_EX             0x73
 #define RME_DEVICE_ADI24_PRO_SE             0x73
 
+/* RME device names, i.e., the names of the RME device families,
+ * matched against the ALSA card names;
+ * RME_DEVICE_NAME_AUTODETECT stands for any of them */
+#define RME_DEVICE_NAME_MAX_LENGTH          128             /* Max length, in bytes, of an RME device name */
+#define RME_DEVICE_NAME_AUTODETECT          "autodetect"
+#define RME_DEVICE_NAME_ADI2_DAC            "ADI-2 DAC"
+#define RME_DEVICE_NAME_ADI2_PRO            "ADI-2 Pro"
+#define RME_DEVICE_NAME_ADI24_PRO           "ADI-2/4 Pro"
+
 /* RME parameters are transferred in 3-byte containers,
  * both when set by the remote and when sent by the device:
  *
@@ -84,18 +93,18 @@
 
 /* RME SysEx constants */
 #define RME_SYSEX_START                     0xF0
-#define RME_SYSEX_MANUFACTURER_ID_0         0x00        /* RME manufacturer ID spans 3 bytes */
+#define RME_SYSEX_MANUFACTURER_ID_0         0x00            /* RME manufacturer ID spans 3 bytes */
 #define RME_SYSEX_MANUFACTURER_ID_1         0x20
 #define RME_SYSEX_MANUFACTURER_ID_2         0x0D
-#define RME_SYSEX_COMMAND_PARAMETERS        0x01        /* device -> remote: parameters, in 3-byte containers */
-#define RME_SYSEX_COMMAND_SET               0x02        /* remote -> device: parameters, in 3-byte containers */
-#define RME_SYSEX_COMMAND_GET               0x03        /* remote -> device: request, followed by the request code */
-#define RME_SYSEX_REQUEST_ALL_SETTINGS      0x09        /* request code: send all settings */
+#define RME_SYSEX_COMMAND_PARAMETERS        0x01            /* device -> remote: parameters, in 3-byte containers */
+#define RME_SYSEX_COMMAND_SET               0x02            /* remote -> device: parameters, in 3-byte containers */
+#define RME_SYSEX_COMMAND_GET               0x03            /* remote -> device: request, followed by the request code */
+#define RME_SYSEX_REQUEST_ALL_SETTINGS      0x09            /* request code: send all settings */
 #define RME_SYSEX_END                       0xF7
-#define RME_SYSEX_HEADER_LENGTH             6           /* SysEx start + manufacturer ID (3 bytes) + device ID + command */
-#define RME_SYSEX_MAX_LENGTH                256         /* Max length, in bytes, of a SysEx message sent by the device */
-#define RME_SYSEX_STATUS_BIT                0x80        /* Set in MIDI status bytes, clear in the data bytes of a SysEx message */
-#define RME_SYSEX_REALTIME_MIN              0xF8        /* MIDI real-time bytes (>= 0xF8) can occur inside a SysEx message */
+#define RME_SYSEX_HEADER_LENGTH             6               /* SysEx start + manufacturer ID (3 bytes) + device ID + command */
+#define RME_SYSEX_MAX_LENGTH                256             /* Max length, in bytes, of a SysEx message sent by the device */
+#define RME_SYSEX_STATUS_BIT                0x80            /* Set in MIDI status bytes, clear in the data bytes of a SysEx message */
+#define RME_SYSEX_REALTIME_MIN              0xF8            /* MIDI real-time bytes (>= 0xF8) can occur inside a SysEx message */
 
 /* RME volume min/max values */
 #define RME_VALUE_VOLUME_MIN_DB             (-93.8)

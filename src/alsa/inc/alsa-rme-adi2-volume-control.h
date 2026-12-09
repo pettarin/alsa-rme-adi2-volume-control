@@ -109,7 +109,6 @@
 
 /* Constants used in strn* functions and struct declarations */
 #define CARD_HW_MAX_LENGTH                                  32                          /* Max length, in bytes, of an ALSA hw string */
-#define DEVICE_NAME_MAX_LENGTH                              128                         /* Max length, in bytes, of an RME device name */
 #define MIDI_DEVICE_MAX_LENGTH                              32                          /* Max length, in bytes, of a MIDI device (hw:N,x,y) */
 #define UDCE_NAME_MAX_LENGTH                                128                         /* Max length, in bytes, of an ALSA user-defined control element */
 
@@ -129,10 +128,6 @@
 #define CARD_HW_NOT_SET                                     ""
 #define CARD_NUMBER_NOT_SET                                 (-1)
 #define DEVICE_ID_NOT_SET                                   (-1)
-#define DEVICE_NAME_AUTODETECT                              "autodetect"
-#define DEVICE_NAME_RME_ADI2_DAC                            "ADI-2 DAC"
-#define DEVICE_NAME_RME_ADI2_PRO                            "ADI-2 Pro"
-#define DEVICE_NAME_RME_ADI24_PRO                           "ADI-2/4 Pro"
 #define MIDI_DEVICE_AUTODETECT                              "autodetect"
 
 /* CLI/service configuration default values */
@@ -141,7 +136,7 @@
 #define DEFAULT_CARD_HW                                     CARD_HW_NOT_SET
 #define DEFAULT_CARD_NUMBER                                 CARD_NUMBER_NOT_SET
 #define DEFAULT_DEVICE_ID                                   DEVICE_ID_NOT_SET
-#define DEFAULT_DEVICE_NAME                                 DEVICE_NAME_AUTODETECT
+#define DEFAULT_DEVICE_NAME                                 RME_DEVICE_NAME_AUTODETECT
 #define DEFAULT_ENFORCE_ALSA_VOLUME                         BOOL_TRUE
 #define DEFAULT_IGNORE_CARD_ERRORS                          BOOL_FALSE
 #define DEFAULT_IGNORE_MIDI_ERRORS                          BOOL_FALSE

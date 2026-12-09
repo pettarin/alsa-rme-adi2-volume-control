@@ -19,8 +19,7 @@
 #include <stddef.h>                         /* for size_t, NULL */
 #include <string.h>                         /* for strncmp() */
 
-#include "alsa-rme-adi2-volume-control.h"   /* DEVICE_NAME_* constants */
-#include "rme-adi2.h"                       /* RME ADI-2 specific constants */
+#include "rme-adi2.h"                       /* RME ADI-2 specific constants, device names */
 #include "rme-devices.h"                    /* RME device family helpers */
 #include "type-helpers.h"                   /* boolean values */
 
@@ -31,15 +30,15 @@
  * used by the functions that print the list of device IDs and names.
  *
  * The iProbeOrder is the order in which the families are probed
- * when the device name is DEVICE_NAME_AUTODETECT (i.e., "autodetect"),
+ * when the device name is RME_DEVICE_NAME_AUTODETECT (i.e., "autodetect"),
  * lower values first, first matching card is selected.
  *
  * The iProbeOrder values must be exactly 0, 1, ..., (count - 1),
  * without gaps. */
 const RMEDeviceFamily DEVICE_FAMILIES[] = {
-    { DEVICE_NAME_RME_ADI2_DAC,  RME_DEVICE_FAMILY_ADI2_DAC,  2 },
-    { DEVICE_NAME_RME_ADI2_PRO,  RME_DEVICE_FAMILY_ADI2_PRO,  1 },
-    { DEVICE_NAME_RME_ADI24_PRO, RME_DEVICE_FAMILY_ADI24_PRO, 0 },
+    { RME_DEVICE_NAME_ADI2_DAC,  RME_DEVICE_FAMILY_ADI2_DAC,  2 },
+    { RME_DEVICE_NAME_ADI2_PRO,  RME_DEVICE_FAMILY_ADI2_PRO,  1 },
+    { RME_DEVICE_NAME_ADI24_PRO, RME_DEVICE_FAMILY_ADI24_PRO, 0 },
 };
 
 /* Number of entries in the DEVICE_FAMILIES table. */
@@ -54,8 +53,8 @@ int device_name_is_autodetect(const char *szDeviceName) {
     return (
         strncmp(
             szDeviceName,
-            DEVICE_NAME_AUTODETECT,
-            DEVICE_NAME_MAX_LENGTH
+            RME_DEVICE_NAME_AUTODETECT,
+            RME_DEVICE_NAME_MAX_LENGTH
         ) == 0
     ) ? BOOL_TRUE : BOOL_FALSE;
 }
@@ -77,7 +76,7 @@ const RMEDeviceFamily *find_device_family_by_name(
             strncmp(
                 szDeviceName,
                 DEVICE_FAMILIES[i].szDeviceName,
-                DEVICE_NAME_MAX_LENGTH
+                RME_DEVICE_NAME_MAX_LENGTH
             ) == 0
         ) {
             return &DEVICE_FAMILIES[i];
