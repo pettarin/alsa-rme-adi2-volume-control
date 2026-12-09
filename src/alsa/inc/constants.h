@@ -23,6 +23,7 @@
 #define CARD_HW_MAX_LENGTH          32              /* Max length, in bytes, of an ALSA hw string */
 #define MIDI_DEVICE_MAX_LENGTH      32              /* Max length, in bytes, of a MIDI device (hw:N,x,y) */
 #define DEVICE_NAME_MAX_LENGTH      128             /* Max length, in bytes, of an RME device name */
+#define UDCE_NAME_MAX_LENGTH        128             /* Max length, in bytes, of an ALSA user-defined control element */
 
 /* Special values used to represent "not set", "empty", "missing",
  * and "to be detected" ALSA/MIDI device IDs or names */

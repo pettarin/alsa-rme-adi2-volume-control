@@ -62,6 +62,7 @@ add_executable(
     src/configuration-file.c
     src/log-helpers.c
     src/midi-helpers.c
+    src/output-control.c
     src/rme-devices.c
     src/string-helpers.c
 )

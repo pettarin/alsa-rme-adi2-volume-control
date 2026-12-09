@@ -43,9 +43,6 @@
 #define UDCE_PHONES34_VOLUME_NAME                           "Phones Output 3/4 Playback Volume"
 #define UDCE_PHONES34_SWITCH_NAME                           "Phones Output 3/4 Playback Switch"
 
-/* Constants used in strn* functions and struct declarations */
-#define UDCE_NAME_MAX_LENGTH                                128                                 /* Max length, in bytes, of an ALSA user-defined control element */
-
 /* Constants used to read the state of the RME device */
 #define DISCARD_STALE_INPUT_QUIET_MS                        50                                  /* The MIDI input is clean after being silent for this time, in ms */
 #define DISCARD_STALE_INPUT_TIMEOUT_MS                      500                                 /* Max time, in ms, spent discarding what was queued on the MIDI input */
