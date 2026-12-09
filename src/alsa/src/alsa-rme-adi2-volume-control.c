@@ -884,7 +884,11 @@ static void uninstall_all_alsa_udce_s(snd_ctl_t *ctl) {
 
 /* Install a new control (identified by id and szName) on the card ctl.
  * The control is a boolean switch (mute) if bElementIsSwitch is true,
- * otherwise it is an integer value (volume). */
+ * otherwise it is an integer value (volume).
+ *
+ * Return ERR_OK on success,
+ * ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP if the ALSA card
+ * is no longer available, or a generic error otherwise. */
 static int install_control_element(
     snd_ctl_t *ctl,
     snd_ctl_elem_id_t *id,
@@ -979,7 +983,16 @@ static int install_control_element(
     iRet = ERR_OK;
 
 cleanup:
-    return iRet;
+    /* NOTE: iRet holds an ALSA error code here, which must not
+     *       be returned as is, since it is not one of the ERR_ codes. */
+    if (iRet == -ENODEV) {
+        log_error("The ALSA card was disconnected at startup (control install: ENODEV)");
+        return ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP;
+    }
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        return ERR_ERROR_GENERIC;
+    }
+    return ERR_OK;
 }
 
 /* Attach dB metadata to the volume control element with the given id,
@@ -1681,7 +1694,8 @@ static int send_request_all_settings(
  * Return ERR_OK in all these cases: the caller must test
  * gbServiceIsRunning first, and then the revents of the descriptors,
  * which are all zero unless a descriptor is ready.
- * Return ERR_ERROR_EVENT_POLL if the wait failed.
+ * Return ERR_ERROR_EVENT_WAIT if the wait itself (ppoll) failed,
+ * whatever the poll descriptors are.
  *
  * NOTE: this is the only place where the service waits. */
 static int wait_for_events(
@@ -1743,8 +1757,8 @@ static int wait_for_events(
             return ERR_OK;
         }
         /* in all other cases (EFAULT, EINVAL, ENOMEM), error out */
-        log_error("Event poll error: %s", strerror(iPollErrno));
-        return ERR_ERROR_EVENT_POLL;
+        log_error("Event wait error (ppoll): %s", strerror(iPollErrno));
+        return ERR_ERROR_EVENT_WAIT;
     }
 
     return ERR_OK;
@@ -1996,14 +2010,19 @@ static void parse_device_midi_byte(
  * If bParse is true, the bytes are fed to the parser of the reader;
  * otherwise, they are dropped.
  * If pcbRead is not NULL, the number of bytes read is stored in it.
+ * bAtStartup tells whether the function is called at startup (true)
+ * or from the monitor loop (false).
  *
  * Return ERR_OK if no error occurred,
- * ERR_ERROR_MIDI_DEVICE_DISCONNECTED if the MIDI device
- * is no longer available, or a generic error otherwise. */
+ * ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP or
+ * ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP (depending on
+ * bAtStartup) if the MIDI device is no longer available,
+ * or a generic error otherwise. */
 static int read_device_midi_bytes(
     DeviceStateReader *pReader,
     int bParse,
-    size_t *pcbRead
+    size_t *pcbRead,
+    int bAtStartup
 ) {
     unsigned char pchBuffer[MIDI_READ_BUFFER_LENGTH];
     ssize_t cbRead = 0;
@@ -2019,8 +2038,13 @@ static int read_device_midi_bytes(
         if (cbRead == -ENODEV) {
             /* same as the POLLERR | POLLHUP | POLLNVAL case
              * of the MIDI input in the monitor loop */
-            log_error("The MIDI device was disconnected (MIDI read: ENODEV)");
-            iRet = ERR_ERROR_MIDI_DEVICE_DISCONNECTED;
+            if (BOOL_IS_TRUE(bAtStartup)) {
+                log_error("The MIDI device was disconnected at startup (MIDI read: ENODEV)");
+                iRet = ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP;
+            } else {
+                log_error("The MIDI device was disconnected in the monitor loop (MIDI read: ENODEV)");
+                iRet = ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP;
+            }
             break;
         }
         if (ERR_ALSA_CODE_IS_ERROR(cbRead)) {
@@ -2046,10 +2070,13 @@ static int read_device_midi_bytes(
  * updating the state of the outputs held by the reader
  * with the volume and mute state reported by the device.
  *
+ * bAtStartup tells whether the function is called at startup (true)
+ * or from the monitor loop (false).
+ *
  * Return ERR_OK if no error occurred, or an error otherwise,
  * see read_device_midi_bytes(). */
-static int read_device_state(DeviceStateReader *pReader) {
-    return read_device_midi_bytes(pReader, BOOL_TRUE, NULL);
+static int read_device_state(DeviceStateReader *pReader, int bAtStartup) {
+    return read_device_midi_bytes(pReader, BOOL_TRUE, NULL, bAtStartup);
 }
 
 /* Wait until the device has sent something on the MIDI input,
@@ -2057,9 +2084,13 @@ static int read_device_state(DeviceStateReader *pReader) {
  *
  * Return ERR_OK in all these cases: the caller must test
  * gbServiceIsRunning first, and then read the MIDI input.
- * Return ERR_ERROR_MIDI_DEVICE_DISCONNECTED if the MIDI device
+ * NOTE: this function is only called at startup: the monitor loop
+ *       waits for the MIDI input and for the ALSA card at the same time.
+ *
+ * Return ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP if the MIDI device
  * is no longer available, ERR_ERROR_MIDI_EVENT_POLL if the events
- * of the MIDI input cannot be obtained, or another error if the wait failed. */
+ * of the MIDI input cannot be obtained, or ERR_ERROR_EVENT_WAIT
+ * if the wait failed. */
 static int wait_for_device_messages(
     DeviceStateReader *pReader,
     int iTimeoutMs
@@ -2115,10 +2146,10 @@ static int wait_for_device_messages(
     }
     if (usRevents & (POLLERR | POLLHUP | POLLNVAL)) {
         log_error(
-            "The MIDI device was disconnected (MIDI poll events: 0x%04X)",
+            "The MIDI device was disconnected at startup (MIDI poll events: 0x%04X)",
             usRevents
         );
-        return ERR_ERROR_MIDI_DEVICE_DISCONNECTED;
+        return ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP;
     }
     return ERR_OK;
 }
@@ -2149,7 +2180,7 @@ static int discard_stale_device_messages(DeviceStateReader *pReader) {
     for (;;) {
         /* NOTE: the kernel starts capturing the MIDI input
          *       at the first read, not when it is opened. */
-        iRet = read_device_midi_bytes(pReader, BOOL_FALSE, &cbRead);
+        iRet = read_device_midi_bytes(pReader, BOOL_FALSE, &cbRead, BOOL_TRUE);
         if (ERR_CODE_IS_ERROR(iRet)) {
             return iRet;
         }
@@ -2253,7 +2284,7 @@ static int get_initial_state_from_device(
         if (BOOL_IS_FALSE(gbServiceIsRunning)) {
             return ERR_OK;
         }
-        iRet = read_device_state(pReader);
+        iRet = read_device_state(pReader, BOOL_TRUE);
         if (ERR_CODE_IS_ERROR(iRet)) {
             return iRet;
         }
@@ -2976,8 +3007,11 @@ static int process_control_events(
         if (iRet == -ENODEV) {
             /* same as the POLLERR | POLLHUP | POLLNVAL case
              * in the monitor loop */
-            log_error("The ALSA card was disconnected (control read: ENODEV)");
-            return ERR_ERROR_CARD_DISCONNECTED;
+            log_error(
+                "The ALSA card was disconnected in the monitor loop "
+                "(control read: ENODEV)"
+            );
+            return ERR_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP;
         }
         if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
             log_error("Cannot read control event: %s", snd_strerror(iRet));
@@ -3013,7 +3047,7 @@ static int process_device_messages(
 ) {
     int iRet = ERR_OK;
 
-    iRet = read_device_state(pReader);
+    iRet = read_device_state(pReader, BOOL_FALSE);
     if (ERR_CODE_IS_ERROR(iRet)) {
         return iRet;
     }
@@ -3055,6 +3089,14 @@ static int monitor_loop(
     /* Read events in non-blocking mode, so that wait_for_events()
      * is the only place where the monitor loop waits */
     iRet = snd_ctl_nonblock(ctl, 1);
+    if (iRet == -ENODEV) {
+        /* the monitor loop has not started yet */
+        log_error(
+            "The ALSA card was disconnected at startup "
+            "(control non-blocking mode: ENODEV)"
+        );
+        return ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP;
+    }
     if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
         log_error("Cannot set non-blocking mode: %s", snd_strerror(iRet));
         return ERR_ERROR_GENERIC;
@@ -3062,6 +3104,14 @@ static int monitor_loop(
 
     /* Subscribe to control events */
     iRet = snd_ctl_subscribe_events(ctl, 1);
+    if (iRet == -ENODEV) {
+        /* the monitor loop has not started yet */
+        log_error(
+            "The ALSA card was disconnected at startup "
+            "(control subscribe: ENODEV)"
+        );
+        return ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP;
+    }
     if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
         log_error("Cannot subscribe to events: %s", snd_strerror(iRet));
         return ERR_ERROR_GENERIC;
@@ -3075,7 +3125,9 @@ static int monitor_loop(
         return ERR_ERROR_GENERIC;
     }
     if (pReader != NULL) {
-        iReaderPollDescriptorsCount = snd_rawmidi_poll_descriptors_count(pReader->midi);
+        iReaderPollDescriptorsCount = (
+            snd_rawmidi_poll_descriptors_count(pReader->midi)
+        );
         if (iReaderPollDescriptorsCount < 1) {
             log_error(
                 "Invalid MIDI poll descriptor count: %d",
@@ -3084,12 +3136,19 @@ static int monitor_loop(
             return ERR_ERROR_GENERIC;
         }
     }
-    struct pollfd pPollDescriptors[iPollDescriptorsCount + iReaderPollDescriptorsCount];
+    struct pollfd pPollDescriptors[
+        iPollDescriptorsCount + iReaderPollDescriptorsCount
+    ];
     memset(pPollDescriptors, 0, sizeof(pPollDescriptors));
-    iPollDescriptorsReadCount = snd_ctl_poll_descriptors(ctl, pPollDescriptors, iPollDescriptorsCount);
+    iPollDescriptorsReadCount = snd_ctl_poll_descriptors(
+        ctl,
+        pPollDescriptors,
+        iPollDescriptorsCount
+    );
     if (iPollDescriptorsReadCount != iPollDescriptorsCount) {
         log_error(
-            "Not all poll descriptors were read. Expected '%d' but got '%d'.",
+            "Not all poll descriptors were read. "
+            "Expected '%d' but got '%d'.",
             iPollDescriptorsCount,
             iPollDescriptorsReadCount
         );
@@ -3103,7 +3162,8 @@ static int monitor_loop(
         );
         if (iPollDescriptorsReadCount != iReaderPollDescriptorsCount) {
             log_error(
-                "Not all MIDI poll descriptors were read. Expected '%d' but got '%d'.",
+                "Not all MIDI poll descriptors were read. "
+                "Expected '%d' but got '%d'.",
                 iReaderPollDescriptorsCount,
                 iPollDescriptorsReadCount
             );
@@ -3155,8 +3215,11 @@ static int monitor_loop(
         );
         if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
             /* usRevents was not set: error out */
-            log_error("Cannot get the poll events: %s", snd_strerror(iRet));
-            return ERR_ERROR_EVENT_POLL;
+            log_error(
+                "Cannot get the poll events: %s",
+                snd_strerror(iRet)
+            );
+            return ERR_ERROR_CARD_EVENT_POLL;
         }
         if (usRevents & (POLLERR | POLLHUP | POLLNVAL)) {
             /* The ALSA card was disconnected and/or powered off:
@@ -3165,10 +3228,11 @@ static int monitor_loop(
              * If run by systemd, a new execution can be attempted,
              * in case the ALSA card returns available later. */
             log_error(
-                "The ALSA card was disconnected (control poll events: 0x%04X)",
+                "The ALSA card was disconnected in the monitor loop "
+                "(control poll events: 0x%04X)",
                 usRevents
             );
-            return ERR_ERROR_CARD_DISCONNECTED;
+            return ERR_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP;
         }
 
         /* Process the messages sent by the device, if it is monitored.
@@ -3186,16 +3250,20 @@ static int monitor_loop(
             );
             if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
                 /* usReaderRevents was not set: error out */
-                log_error("Cannot get the MIDI poll events: %s", snd_strerror(iRet));
+                log_error(
+                    "Cannot get the MIDI poll events: %s",
+                    snd_strerror(iRet)
+                );
                 return ERR_ERROR_MIDI_EVENT_POLL;
             }
             if (usReaderRevents & (POLLERR | POLLHUP | POLLNVAL)) {
                 /* same as above, but reported by the MIDI input */
                 log_error(
-                    "The MIDI device was disconnected (MIDI poll events: 0x%04X)",
+                    "The MIDI device was disconnected in the monitor loop "
+                    "(MIDI poll events: 0x%04X)",
                     usReaderRevents
                 );
-                return ERR_ERROR_MIDI_DEVICE_DISCONNECTED;
+                return ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP;
             }
             if (usReaderRevents & POLLIN) {
                 iRet = process_device_messages(
@@ -3510,21 +3578,24 @@ static void print_usage(const char *sProgramName, FILE *pStream) {
 
 static void print_exit_codes(void) {
     fprintf(stdout, "Code\tDescription\n");
-    fprintf(stdout, "%d\t%s\n", EXIT_OK,                            "Generic success code");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_GENERIC,                 "Generic failure or unspecified error");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_INVALID_ARGUMENTS,       "Invalid or excess arguments");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_FIND_CARD,        "Cannot find ALSA card");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_OPEN_CARD,        "Cannot open ALSA card");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_FIND_MIDI_DEVICE, "Cannot find MIDI device");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_OPEN_MIDI_DEVICE, "Cannot open MIDI device");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_ADD_CONTROL,      "Cannot add controls to ALSA card");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_GENERIC_IN_MONITOR_LOOP, "Generic error in monitor loop");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_EVENT_POLL,              "Event poll error in monitor loop");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CARD_DISCONNECTED,       "ALSA card disconnected");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CONTROL_REMOVED,         "ALSA control element removed");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_ALREADY_RUNNING,         "Another instance is already running on the ALSA card");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_MIDI_EVENT_POLL,         "MIDI event poll error");
-    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_MIDI_DEVICE_DISCONNECTED, "MIDI device disconnected");
+    fprintf(stdout, "%d\t%s\n", EXIT_OK,                                             "Generic success code");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_GENERIC,                                  "Generic failure or unspecified error");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_INVALID_ARGUMENTS,                        "Invalid or excess arguments");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_FIND_CARD,                         "Cannot find ALSA card");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_OPEN_CARD,                         "Cannot open ALSA card");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_FIND_MIDI_DEVICE,                  "Cannot find MIDI device");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_OPEN_MIDI_DEVICE,                  "Cannot open MIDI device");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CANNOT_ADD_CONTROL,                       "Cannot add controls to ALSA card");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_GENERIC_IN_MONITOR_LOOP,                  "Generic error in monitor loop");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CONTROL_REMOVED,                          "ALSA control element removed");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_ALREADY_RUNNING,                          "Another instance is already running on the ALSA card");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_EVENT_WAIT,                               "Error during event wait");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CARD_EVENT_POLL,                          "Error polling ALSA card events");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_MIDI_EVENT_POLL,                          "Error polling MIDI events");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CARD_DISCONNECTED_AT_STARTUP,             "ALSA card disconnected at startup");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP,      "MIDI device disconnected at startup");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP,        "ALSA card disconnected in monitor loop");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP, "MIDI device disconnected in monitor loop");
 }
 
 static void print_version(const char *sProgramName) {
@@ -3881,16 +3952,22 @@ static int parse_args(int argc, char *argv[]) {
  * error code, or iDefaultExitCode if the error code has no specific one. */
 static int get_exit_code_for_error(int iErrorCode, int iDefaultExitCode) {
     switch (iErrorCode) {
-        case ERR_ERROR_EVENT_POLL:
-            return EXIT_ERROR_EVENT_POLL;
-        case ERR_ERROR_CARD_DISCONNECTED:
-            return EXIT_ERROR_CARD_DISCONNECTED;
+        case ERR_ERROR_CARD_EVENT_POLL:
+            return EXIT_ERROR_CARD_EVENT_POLL;
+        case ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP:
+            return EXIT_ERROR_CARD_DISCONNECTED_AT_STARTUP;
+        case ERR_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP:
+            return EXIT_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP;
         case ERR_ERROR_CONTROL_REMOVED:
             return EXIT_ERROR_CONTROL_REMOVED;
         case ERR_ERROR_MIDI_EVENT_POLL:
             return EXIT_ERROR_MIDI_EVENT_POLL;
-        case ERR_ERROR_MIDI_DEVICE_DISCONNECTED:
-            return EXIT_ERROR_MIDI_DEVICE_DISCONNECTED;
+        case ERR_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP:
+            return EXIT_ERROR_MIDI_DEVICE_DISCONNECTED_AT_STARTUP;
+        case ERR_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP:
+            return EXIT_ERROR_MIDI_DEVICE_DISCONNECTED_IN_MONITOR_LOOP;
+        case ERR_ERROR_EVENT_WAIT:
+            return EXIT_ERROR_EVENT_WAIT;
         default:
             return iDefaultExitCode;
     }
@@ -3901,7 +3978,8 @@ int main(int argc, char *argv[]) {
     int iExitCode = EXIT_OK;
     snd_ctl_t *ctl = NULL;
     snd_rawmidi_t *midi = NULL;
-    __attribute__((format(printf, 1, 2))) void (*pfLogFunction)(const char *msg, ...) = NULL;
+    __attribute__((format(printf, 1, 2))) \
+        void (*pfLogFunction)(const char *msg, ...) = NULL;
     OutputControl stLine12;
     OutputControl stPhones34;
     DeviceStateReader stDeviceStateReader;
@@ -3915,7 +3993,9 @@ int main(int argc, char *argv[]) {
         &(gpConfiguration.stLine12),
         &(gpConfiguration.stPhones34)
     };
-    size_t cOutputControls = sizeof(pOutputControls) / sizeof(pOutputControls[0]);
+    size_t cOutputControls = (
+        sizeof(pOutputControls) / sizeof(pOutputControls[0])
+    );
     for (size_t i = 0; i < cOutputControls; i++) {
         memset(pOutputControls[i], 0, sizeof(*(pOutputControls[i])));
     }
@@ -4161,7 +4241,10 @@ int main(int argc, char *argv[]) {
             pOutputControls[i]
         );
         if (ERR_CODE_IS_ERROR(iRet)) {
-            iExitCode = EXIT_ERROR_CANNOT_ADD_CONTROL;
+            iExitCode = get_exit_code_for_error(
+                iRet,
+                EXIT_ERROR_CANNOT_ADD_CONTROL
+            );
             goto cleanup;
         }
     }

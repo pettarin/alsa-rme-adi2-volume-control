@@ -80,12 +80,15 @@ Code    Description
 153     Cannot open MIDI device
 154     Cannot add controls to ALSA card
 155     Generic error in monitor loop
-156     Event poll error in monitor loop
-157     ALSA card disconnected
 158     ALSA control element removed
 159     Another instance is already running on the ALSA card
-160     MIDI event poll error
-161     MIDI device disconnected
+160     Error during event wait
+161     Error polling ALSA card events
+162     Error polling MIDI events
+163     ALSA card disconnected at startup
+164     MIDI device disconnected at startup
+165     ALSA card disconnected in monitor loop
+166     MIDI device disconnected in monitor loop
 ```
 
 ### List All Supported Devices
