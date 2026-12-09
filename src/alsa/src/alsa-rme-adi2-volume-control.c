@@ -111,7 +111,7 @@ typedef struct {
     OutputParameters stPhones34;                            /* parameters of phones output 3/4 */
     char szCardHw[CARD_HW_MAX_LENGTH];                      /* ALSA card identifier as "hw:N"; set from iCardNumber */
     char szMIDIDevice[MIDI_DEVICE_MAX_LENGTH];              /* MIDI device (e.g., "hw:N,x,y"), or MIDI_DEVICE_AUTODETECT */
-    char szDeviceName[RME_DEVICE_NAME_MAX_LENGTH];              /* RME device name, or RME_DEVICE_NAME_AUTODETECT */
+    char szDeviceName[RME_DEVICE_NAME_MAX_LENGTH];          /* RME device name, or RME_DEVICE_NAME_AUTODETECT */
     int iCardNumber;                                        /* ALSA card number, or CARD_NUMBER_NOT_SET */
     int iDeviceID;                                          /* RME device ID, or DEVICE_ID_NOT_SET */
     int bAddDBMetadata;                                     /* true to add dB metadata to the volume control elements */
