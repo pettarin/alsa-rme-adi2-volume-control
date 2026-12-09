@@ -49,15 +49,6 @@
 #define RME_DEVICE_ADI24_PRO_EX             0x73
 #define RME_DEVICE_ADI24_PRO_SE             0x73
 
-/* RME device names, i.e., the names of the RME device families,
- * matched against the ALSA card names;
- * RME_DEVICE_NAME_AUTODETECT stands for any of them */
-#define RME_DEVICE_NAME_MAX_LENGTH          128             /* Max length, in bytes, of an RME device name */
-#define RME_DEVICE_NAME_AUTODETECT          "autodetect"
-#define RME_DEVICE_NAME_ADI2_DAC            "ADI-2 DAC"
-#define RME_DEVICE_NAME_ADI2_PRO            "ADI-2 Pro"
-#define RME_DEVICE_NAME_ADI24_PRO           "ADI-2/4 Pro"
-
 /* RME parameters are transferred in 3-byte containers,
  * both when set by the remote and when sent by the device:
  *

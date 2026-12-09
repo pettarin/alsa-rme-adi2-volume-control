@@ -22,7 +22,7 @@
 #include <stdlib.h>                         /* for free() */
 #include <string.h>                         /* for strncmp() */
 
-#include "alsa-rme-adi2-volume-control.h"   /* service constants and macros */
+#include "constants.h"                      /* shared constants */
 #include "error-helpers.h"                  /* error codes */
 #include "log-helpers.h"                    /* log helpers */
 #include "midi-helpers.h"                   /* MIDI helpers */

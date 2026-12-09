@@ -25,10 +25,9 @@
 #include <sys/file.h>                       /* for flock() */
 
 #include "alsa-helpers.h"                   /* ALSA card helpers */
-#include "alsa-rme-adi2-volume-control.h"   /* service constants and macros */
+#include "constants.h"                      /* shared constants */
 #include "error-helpers.h"                  /* error codes */
 #include "log-helpers.h"                    /* log helpers */
-#include "rme-adi2.h"                       /* RME_DEVICE_NAME_MAX_LENGTH */
 #include "rme-devices.h"                    /* RME device family helpers */
 #include "string-helpers.h"                 /* string helpers */
 #include "type-helpers.h"                   /* boolean values */

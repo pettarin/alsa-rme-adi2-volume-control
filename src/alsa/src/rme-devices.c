@@ -19,7 +19,8 @@
 #include <stddef.h>                         /* for size_t, NULL */
 #include <string.h>                         /* for strncmp() */
 
-#include "rme-adi2.h"                       /* RME ADI-2 specific constants, device names */
+#include "constants.h"                      /* RME device names */
+#include "rme-adi2.h"                       /* RME ADI-2 specific constants */
 #include "rme-devices.h"                    /* RME device family helpers */
 #include "type-helpers.h"                   /* boolean values */
 

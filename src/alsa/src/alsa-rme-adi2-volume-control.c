@@ -31,6 +31,7 @@
 #include "alsa-helpers.h"                                   /* ALSA card helpers */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
 #include "configuration-file.h"                             /* JSON configuration file helpers */
+#include "constants.h"                                      /* shared constants */
 #include "error-helpers.h"                                  /* error codes */
 #include "exit-codes.h"                                     /* exit codes */
 #include "log-helpers.h"                                    /* log helpers */

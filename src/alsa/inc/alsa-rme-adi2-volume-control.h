@@ -19,6 +19,7 @@
 #ifndef ALSA_RME_ADI2_VOLUME_CONTROL_H
 #define ALSA_RME_ADI2_VOLUME_CONTROL_H
 
+#include "constants.h"
 #include "rme-adi2.h"
 #include "type-helpers.h"
 
@@ -43,27 +44,15 @@
 #define UDCE_PHONES34_SWITCH_NAME                           "Phones Output 3/4 Playback Switch"
 
 /* Constants used in strn* functions and struct declarations */
-#define CARD_HW_MAX_LENGTH                                  32                          /* Max length, in bytes, of an ALSA hw string */
-#define MIDI_DEVICE_MAX_LENGTH                              32                          /* Max length, in bytes, of a MIDI device (hw:N,x,y) */
-#define UDCE_NAME_MAX_LENGTH                                128                         /* Max length, in bytes, of an ALSA user-defined control element */
+#define UDCE_NAME_MAX_LENGTH                                128                                 /* Max length, in bytes, of an ALSA user-defined control element */
 
 /* Constants used to read the state of the RME device */
-#define DISCARD_STALE_INPUT_QUIET_MS                        50                          /* The MIDI input is clean after being silent for this time, in ms */
-#define DISCARD_STALE_INPUT_TIMEOUT_MS                      500                         /* Max time, in ms, spent discarding what was queued on the MIDI input */
-#define GET_INITIAL_STATE_TIMEOUT_MS                        2000                        /* Max time, in ms, to wait for the device to report its initial state */
-#define IGNORED_ERROR_RETRY_DELAY_MS                        1000                        /* Time, in ms, the monitor loop waits after an ignored error before trying again */
-#define MIDI_READ_BUFFER_LENGTH                             256                         /* Length, in bytes, of the buffer used to read from the MIDI device */
-#define SYSEX_MESSAGE_MAX_LENGTH                            (RME_SYSEX_MAX_LENGTH + 2)  /* Length, in bytes, of the buffer holding one SysEx message sent by the device */
-
-/* Volume ranges for the ALSA user-defined control elements */
-#define VOL_MIN                                             0                           /* Min volume for the ALSA user-defined control elements */
-#define VOL_MAX                                             100                         /* Max volume for the ALSA user-defined control elements */
-
-/* Hardcoded/special values for CLI/service configuration */
-#define CARD_HW_NOT_SET                                     ""
-#define CARD_NUMBER_NOT_SET                                 (-1)
-#define DEVICE_ID_NOT_SET                                   (-1)
-#define MIDI_DEVICE_AUTODETECT                              "autodetect"
+#define DISCARD_STALE_INPUT_QUIET_MS                        50                                  /* The MIDI input is clean after being silent for this time, in ms */
+#define DISCARD_STALE_INPUT_TIMEOUT_MS                      500                                 /* Max time, in ms, spent discarding what was queued on the MIDI input */
+#define GET_INITIAL_STATE_TIMEOUT_MS                        2000                                /* Max time, in ms, to wait for the device to report its initial state */
+#define IGNORED_ERROR_RETRY_DELAY_MS                        1000                                /* Time, in ms, the monitor loop waits after an ignored error before trying again */
+#define MIDI_READ_BUFFER_LENGTH                             256                                 /* Length, in bytes, of the buffer used to read from the MIDI device */
+#define SYSEX_MESSAGE_MAX_LENGTH                            (RME_SYSEX_MAX_LENGTH + 2)          /* Length, in bytes, of the buffer holding one SysEx message sent by the device */
 
 /* CLI/service configuration default values */
 #define DEFAULT_ADD_DB_METADATA                             BOOL_FALSE
@@ -91,17 +80,17 @@
 #define DEFAULT_UNINSTALL_ON_EXIT                           BOOL_TRUE
 #define DEFAULT_VERBOSE_LOG                                 BOOL_FALSE
 
-#define DEFAULT_LINE12_CONTROL                              BOOL_TRUE                   /* Default value of the line 1/2 output control: true (create) or false (do not create) */
-#define DEFAULT_LINE12_STARTUP_VOLUME_VALUE                 50                          /* Default statup volume for line 1/2 output (50 == 50% of [0, 100]) */
-#define DEFAULT_LINE12_STARTUP_SWITCH_VALUE                 BOOL_TRUE                   /* Default value of the line 1/2 output switch: true (mute off) or false (mute on) */
-#define DEFAULT_LINE12_VOLUME_MAX_DB                        (-10.0)                     /* Default max volume, in dB, for line 1/2 output */
-#define DEFAULT_LINE12_VOLUME_MIN_DB                        (-60.0)                     /* Default min volume, in dB, for line 1/2 output */
+#define DEFAULT_LINE12_CONTROL                              BOOL_TRUE                           /* Default value of the line 1/2 output control: true (create) or false (do not create) */
+#define DEFAULT_LINE12_STARTUP_VOLUME_VALUE                 50                                  /* Default statup volume for line 1/2 output (50 == 50% of [0, 100]) */
+#define DEFAULT_LINE12_STARTUP_SWITCH_VALUE                 BOOL_TRUE                           /* Default value of the line 1/2 output switch: true (mute off) or false (mute on) */
+#define DEFAULT_LINE12_VOLUME_MAX_DB                        (-10.0)                             /* Default max volume, in dB, for line 1/2 output */
+#define DEFAULT_LINE12_VOLUME_MIN_DB                        (-60.0)                             /* Default min volume, in dB, for line 1/2 output */
 
-#define DEFAULT_PHONES34_CONTROL                            BOOL_TRUE                   /* Default value of the phones 3/4 output control: true (create) or false (do not create) */
-#define DEFAULT_PHONES34_STARTUP_VOLUME_VALUE               50                          /* Default statup volume for phones 3/4 output (50 == 50% of [0, 100]) */
-#define DEFAULT_PHONES34_STARTUP_SWITCH_VALUE               BOOL_TRUE                   /* Default value of the phones 3/4 output switch: true (mute off) or false (mute on) */
-#define DEFAULT_PHONES34_VOLUME_MAX_DB                      (-40.0)                     /* Default max volume, in dB, for phones 3/4 output */
-#define DEFAULT_PHONES34_VOLUME_MIN_DB                      (-90.0)                     /* Default min volume, in dB, for phones 3/4 output */
+#define DEFAULT_PHONES34_CONTROL                            BOOL_TRUE                           /* Default value of the phones 3/4 output control: true (create) or false (do not create) */
+#define DEFAULT_PHONES34_STARTUP_VOLUME_VALUE               50                                  /* Default statup volume for phones 3/4 output (50 == 50% of [0, 100]) */
+#define DEFAULT_PHONES34_STARTUP_SWITCH_VALUE               BOOL_TRUE                           /* Default value of the phones 3/4 output switch: true (mute off) or false (mute on) */
+#define DEFAULT_PHONES34_VOLUME_MAX_DB                      (-40.0)                             /* Default max volume, in dB, for phones 3/4 output */
+#define DEFAULT_PHONES34_VOLUME_MIN_DB                      (-90.0)                             /* Default min volume, in dB, for phones 3/4 output */
 
 #endif /* ALSA_RME_ADI2_VOLUME_CONTROL_H guard */
 
