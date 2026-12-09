@@ -55,7 +55,9 @@ typedef struct {
     char szUDCESwitchName[UDCE_NAME_MAX_LENGTH];            /* name of the switch (mute) control element */
     double dVolumeMaxDB;                                    /* volume, in dB, corresponding to VOL_MAX */
     double dVolumeMinDB;                                    /* volume, in dB, corresponding to VOL_MIN */
+    int bBoundDeviceVolume;                                 /* true to bound the volume of the device to [dVolumeMinDB, dVolumeMaxDB] */
     int bDeviceVolumeOutOfRange;                            /* true if the device last reported a volume outside [dVolumeMinDB, dVolumeMaxDB] */
+    int bEnforceALSAVolume;                                 /* true to enforce the exact ALSA volume on the device */
     int bInitialized;                                       /* true if the control elements have been created */
     int bSwitch;                                            /* current switch value: true (mute off) or false (mute on) */
     int bSwitchLast;                                        /* value of bSwitch when the last change was applied */
@@ -881,17 +883,21 @@ static int control_has_new_state(OutputControl *pOutputControl) {
  *
  * Otherwise, it is sent back:
  * - if dValueDB is outside [dVolumeMinDB, dVolumeMaxDB],
- *   only if the device volume must be bounded (--bound-device-volume);
+ *   only if the device volume must be bounded
+ *   (bBoundDeviceVolume is true, see --bound-device-volume);
  * - if dValueDB is inside [dVolumeMinDB, dVolumeMaxDB],
  *   but off the grid of the volume values, only if the exact
- *   ALSA volume must be enforced (--enforce-alsa-volume).
+ *   ALSA volume must be enforced
+ *   (bEnforceALSAVolume is true, see --enforce-alsa-volume).
  *
  * The two options are independent: neither implies the other. */
 static int is_volume_resend_needed(
     int iVolume,
     double dValueDB,
     double dVolumeMinDB,
-    double dVolumeMaxDB
+    double dVolumeMaxDB,
+    int bBoundDeviceVolume,
+    int bEnforceALSAVolume
 ) {
     if (BOOL_IS_TRUE(is_volume_control_value_at_db(
         iVolume,
@@ -902,9 +908,9 @@ static int is_volume_resend_needed(
         return BOOL_FALSE;
     }
     if ((dValueDB < dVolumeMinDB) || (dValueDB > dVolumeMaxDB)) {
-        return gpConfiguration.bBoundDeviceVolume;
+        return bBoundDeviceVolume;
     }
-    return gpConfiguration.bEnforceALSAVolume;
+    return bEnforceALSAVolume;
 }
 
 /* Keep track of whether the volume of the device is outside
@@ -978,13 +984,19 @@ static void log_state_from_device(
  * falls back to its startup value, to be sent to the device.
  *
  * If bAddDBMetadata is true, the dB metadata is added
- * to the volume control element. */
+ * to the volume control element.
+ *
+ * bBoundDeviceVolume and bEnforceALSAVolume are stored
+ * in the output control: they tell whether a volume read
+ * from the device must be resent, see is_volume_resend_needed(). */
 static int init_output_control(
     snd_ctl_t *ctl,
     unsigned char chRMEDeviceID,
     OutputParameters *pOutputParameters,
     const DeviceOutputState *pDeviceOutputState,
     int bAddDBMetadata,
+    int bBoundDeviceVolume,
+    int bEnforceALSAVolume,
     OutputControl *pOutputControl
 ) {
     int iRet = ERR_OK;
@@ -1001,6 +1013,11 @@ static int init_output_control(
      * to convert the volume reported by the device */
     pOutputControl->dVolumeMinDB = pOutputParameters->dMinDB;
     pOutputControl->dVolumeMaxDB = pOutputParameters->dMaxDB;
+
+    /* set what to do with a volume read from the device
+     * that the control cannot represent exactly: needed below too */
+    pOutputControl->bBoundDeviceVolume = bBoundDeviceVolume;
+    pOutputControl->bEnforceALSAVolume = bEnforceALSAVolume;
 
     /* set the initial values for bSwitch and iVolume to the startup values,
      * which are not on the device yet */
@@ -1021,7 +1038,9 @@ static int init_output_control(
                 pOutputControl->iVolume,
                 pDeviceOutputState->dVolumeDB,
                 pOutputControl->dVolumeMinDB,
-                pOutputControl->dVolumeMaxDB
+                pOutputControl->dVolumeMaxDB,
+                pOutputControl->bBoundDeviceVolume,
+                pOutputControl->bEnforceALSAVolume
             );
         } else {
             log_info(
@@ -1321,7 +1340,9 @@ static void sync_output_control_from_device(
                     iVolume,
                     dValueDB,
                     pOutputControl->dVolumeMinDB,
-                    pOutputControl->dVolumeMaxDB
+                    pOutputControl->dVolumeMaxDB,
+                    pOutputControl->bBoundDeviceVolume,
+                    pOutputControl->bEnforceALSAVolume
                 );
             } else if (ERR_CODE_IS_OK(write_alsa_udce_integer_value(
                 ctl,
@@ -1334,7 +1355,9 @@ static void sync_output_control_from_device(
                     iVolume,
                     dValueDB,
                     pOutputControl->dVolumeMinDB,
-                    pOutputControl->dVolumeMaxDB
+                    pOutputControl->dVolumeMaxDB,
+                    pOutputControl->bBoundDeviceVolume,
+                    pOutputControl->bEnforceALSAVolume
                 );
                 log_state_from_device(
                     pOutputControl,
@@ -2978,6 +3001,8 @@ int main(int argc, char *argv[]) {
                 )
                 : NULL,
             gpConfiguration.bAddDBMetadata,
+            gpConfiguration.bBoundDeviceVolume,
+            gpConfiguration.bEnforceALSAVolume,
             pOutputControls[i]
         );
         if (ERR_CODE_IS_ERROR(iRet)) {
