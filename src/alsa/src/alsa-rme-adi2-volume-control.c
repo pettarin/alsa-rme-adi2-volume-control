@@ -21,7 +21,6 @@
 #include <alsa/asoundlib.h>                                 /* for snd* */
 #include <errno.h>                                          /* for errno, EINTR, etc. */
 #include <getopt.h>                                         /* for getopt_long(), optarg, optind */
-#include <math.h>                                           /* for lround() */
 #include <poll.h>                                           /* for ppoll() */
 #include <signal.h>                                         /* for sig* */
 #include <stdio.h>                                          /* for stderr, stdout, etc. */
@@ -203,374 +202,6 @@ static ServiceConfiguration gpConfiguration = {
     .bUninstall = DEFAULT_UNINSTALL,
     .bUninstallOnExit = DEFAULT_UNINSTALL_ON_EXIT
 };
-
-
-/* *************************************************************************
- * ALSA user-defined control elements helpers
- * ************************************************************************* */
-
-/* Uninstall an ALSA user-defined control element (UDCE)
- * specified by name from the given card ctl. */
-static int uninstall_alsa_udce_by_name(
-    snd_ctl_t *ctl,
-    const char *szName
-) {
-    snd_ctl_elem_id_t *id;
-    snd_ctl_elem_id_alloca(&id);
-    snd_ctl_elem_id_set_interface(id, SND_CTL_ELEM_IFACE_MIXER);
-    snd_ctl_elem_id_set_name(id, szName);
-    int iRet = ERR_OK;
-
-    iRet = snd_ctl_elem_remove(ctl, id);
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_verbose("Unable to remove control with name '%s'", szName);
-        return ERR_ERROR_GENERIC;
-    }
-
-    log_verbose("Removed control with name '%s'", szName);
-    return ERR_OK;
-}
-
-/* Uninstall all ALSA user-defined control elements (UDCEs)
- * from the given card ctl. */
-static void uninstall_all_alsa_udce_s(snd_ctl_t *ctl) {
-    const char *gszUDCENames[] = {
-        gpConfiguration.stLine12.szUDCEVolumeName,
-        gpConfiguration.stLine12.szUDCESwitchName,
-        gpConfiguration.stPhones34.szUDCEVolumeName,
-        gpConfiguration.stPhones34.szUDCESwitchName
-    };
-    int iRemovedCount = 0;
-    int iRet = ERR_OK;
-
-    if (ctl == NULL) {
-        return;
-    }
-
-    size_t cCount = sizeof(gszUDCENames) / sizeof(gszUDCENames[0]);
-    for (size_t i = 0; i < cCount; i++) {
-        iRet = uninstall_alsa_udce_by_name(ctl, gszUDCENames[i]);
-        if (ERR_CODE_IS_OK(iRet)) {
-            iRemovedCount += 1;
-        }
-    }
-    log_verbose(
-        "Removed %d out of %zu user-defined control element(s)",
-        iRemovedCount,
-        cCount
-    );
-}
-
-/* Install a new control (identified by id and szName) on the card ctl.
- * The control is a boolean switch (mute) if bElementIsSwitch is true,
- * otherwise it is an integer value (volume).
- *
- * Return ERR_OK on success,
- * ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP if the ALSA card
- * is no longer available, or a generic error otherwise. */
-static int install_control_element(
-    snd_ctl_t *ctl,
-    snd_ctl_elem_id_t *id,
-    const char *szName,
-    int iInitialValue,
-    int bElementIsSwitch
-) {
-    snd_ctl_elem_info_t *info = NULL;
-    snd_ctl_elem_value_t *value = NULL;
-    int iRet = ERR_OK;
-
-    /* Set up element ID */
-    snd_ctl_elem_info_alloca(&info);
-    snd_ctl_elem_id_set_interface(id, SND_CTL_ELEM_IFACE_MIXER);
-    snd_ctl_elem_id_set_name(id, szName);
-    snd_ctl_elem_info_set_id(info, id);
-
-    /* Create new control */
-    if (BOOL_IS_TRUE(bElementIsSwitch)) {
-        iRet = snd_ctl_add_boolean_elem_set(
-            ctl,
-            info,
-            1,      /* element_count */
-            1       /* member_count */
-        );
-    } else {
-        iRet = snd_ctl_add_integer_elem_set(
-            ctl,
-            info,
-            1,          /* element_count */
-            1,          /* member_count */
-            VOL_MIN,    /* min */
-            VOL_MAX,    /* max */
-            1           /* step */
-        );
-    }
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Failed to create control '%s': %s",
-            szName,
-            snd_strerror(iRet)
-        );
-        goto cleanup;
-    }
-    snd_ctl_elem_id_set_numid(id, 0);
-    snd_ctl_elem_info_set_id(info, id);
-    iRet = snd_ctl_elem_info(ctl, info);
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Cannot find the created control '%s': %s",
-            szName,
-            snd_strerror(iRet)
-        );
-        goto cleanup;
-    }
-    snd_ctl_elem_info_get_id(info, id);
-    log_verbose(
-        "Created the control element '%s' with numid '%u'",
-        szName,
-        snd_ctl_elem_id_get_numid(id)
-    );
-
-    /* Set the initial value */
-    snd_ctl_elem_value_alloca(&value);
-    snd_ctl_elem_value_set_id(value, id);
-    if (BOOL_IS_TRUE(bElementIsSwitch)) {
-        snd_ctl_elem_value_set_boolean(value, 0, iInitialValue);
-    } else {
-        snd_ctl_elem_value_set_integer(value, 0, iInitialValue);
-    }
-    iRet = snd_ctl_elem_write(ctl, value);
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Failed to set initial value of '%s': %s",
-            szName,
-            snd_strerror(iRet)
-        );
-        goto cleanup;
-    }
-
-    /* Unlock the control so other processes can write to it */
-    iRet = snd_ctl_elem_unlock(ctl, id);
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Unlock of '%s' failed: %s",
-            szName,
-            snd_strerror(iRet)
-        );
-        goto cleanup;
-    }
-
-    iRet = ERR_OK;
-
-cleanup:
-    /* NOTE: iRet holds an ALSA error code here, which must not
-     *       be returned as is, since it is not one of the ERR_ codes. */
-    if (iRet == -ENODEV) {
-        log_error("The ALSA card was disconnected at startup (control install: ENODEV)");
-        return ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP;
-    }
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        return ERR_ERROR_GENERIC;
-    }
-    return ERR_OK;
-}
-
-/* Attach dB metadata to the volume control element with the given id,
- * declaring that VOL_MIN corresponds to dMinDB and VOL_MAX to dMaxDB,
- * with a linear mapping in between, so that mixers can display dB values.
- *
- * Return ERR_OK on success, or the ALSA error code otherwise. */
-static int set_volume_db_range(
-    snd_ctl_t *ctl,
-    snd_ctl_elem_id_t *id,
-    const char *szName,
-    double dMinDB,
-    double dMaxDB
-) {
-    /* TLV layout: type, length of the data in bytes, then the data;
-     * for DB_MINMAX the data is (min, max) in units of 0.01 dB */
-    unsigned int puiTLV[] = {
-        SND_CTL_TLVT_DB_MINMAX,
-        2 * sizeof(unsigned int),
-        (unsigned int)(int)lround(dMinDB * 100.0),
-        (unsigned int)(int)lround(dMaxDB * 100.0),
-    };
-
-    int iRet = snd_ctl_elem_tlv_write(ctl, id, puiTLV);
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Failed to set the dB range of '%s': %s",
-            szName,
-            snd_strerror(iRet)
-        );
-        return iRet;
-    }
-    log_verbose(
-        "Set the dB range of '%s' to [%0.1f, %0.1f] dB",
-        szName,
-        dMinDB,
-        dMaxDB
-    );
-    return ERR_OK;
-}
-
-/* read the value of an ALSA user-defined control element */
-static int read_alsa_udce_value(
-    snd_ctl_t *ctl,
-    snd_ctl_elem_id_t *id,
-    snd_ctl_elem_value_t **pValue
-) {
-    int iRet = ERR_OK;
-    if (pValue == NULL) {
-        return ERR_ERROR_GENERIC;
-    }
-    if (*pValue == NULL) {
-        return ERR_ERROR_GENERIC;
-    }
-    snd_ctl_elem_value_set_id(*pValue, id);
-    iRet = snd_ctl_elem_read(ctl, *pValue);
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        return ERR_ERROR_GENERIC;
-    }
-    return ERR_OK;
-}
-
-/* read the integer value of an ALSA user-defined control element */
-static int read_alsa_udce_integer_value(
-    snd_ctl_t *ctl,
-    snd_ctl_elem_id_t *id,
-    int *piValue
-) {
-    int iRet = ERR_OK;
-
-    snd_ctl_elem_value_t *value = NULL;
-    snd_ctl_elem_value_alloca(&value);
-    iRet = read_alsa_udce_value(ctl, id, &value);
-    if (ERR_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Unable to read ALSA user-defined control element integer value"
-        );
-        return iRet;
-    }
-
-    /* idx=0 is the index of the value in the control element */
-    *piValue = snd_ctl_elem_value_get_integer(value, 0);
-
-    log_verbose("Read integer value %d", *piValue);
-    return iRet;
-}
-
-/* read the boolean value of an ALSA user-defined control element */
-static int read_alsa_udce_boolean_value(
-    snd_ctl_t *ctl,
-    snd_ctl_elem_id_t *id,
-    int *pbValue
-) {
-    int iRet = ERR_OK;
-
-    snd_ctl_elem_value_t *value = NULL;
-    snd_ctl_elem_value_alloca(&value);
-    iRet = read_alsa_udce_value(ctl, id, &value);
-    if (ERR_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Unable to read ALSA user-defined control element boolean value"
-        );
-        return iRet;
-    }
-
-    /* idx=0 is the index of the value in the control element */
-    *pbValue = (
-        (snd_ctl_elem_value_get_boolean(value, 0) ? BOOL_TRUE : BOOL_FALSE)
-    );
-
-    log_verbose("Read boolean value %d", *pbValue);
-    return iRet;
-}
-
-/* write the integer value of an ALSA user-defined control element */
-static int write_alsa_udce_integer_value(
-    snd_ctl_t *ctl,
-    snd_ctl_elem_id_t *id,
-    int iValue
-) {
-    int iRet = ERR_OK;
-
-    snd_ctl_elem_value_t *value = NULL;
-    snd_ctl_elem_value_alloca(&value);
-    snd_ctl_elem_value_set_id(value, id);
-    /* idx=0 is the index of the value in the control element */
-    snd_ctl_elem_value_set_integer(value, 0, iValue);
-    iRet = snd_ctl_elem_write(ctl, value);
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Unable to write ALSA user-defined control element integer value: %s",
-            snd_strerror(iRet)
-        );
-        return ERR_ERROR_GENERIC;
-    }
-
-    log_verbose("Written integer value %d", iValue);
-    return ERR_OK;
-}
-
-/* write the boolean value of an ALSA user-defined control element */
-static int write_alsa_udce_boolean_value(
-    snd_ctl_t *ctl,
-    snd_ctl_elem_id_t *id,
-    int bValue
-) {
-    int iRet = ERR_OK;
-
-    snd_ctl_elem_value_t *value = NULL;
-    snd_ctl_elem_value_alloca(&value);
-    snd_ctl_elem_value_set_id(value, id);
-    /* idx=0 is the index of the value in the control element */
-    snd_ctl_elem_value_set_boolean(value, 0, bValue);
-    iRet = snd_ctl_elem_write(ctl, value);
-    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
-        log_error(
-            "Unable to write ALSA user-defined control element boolean value: %s",
-            snd_strerror(iRet)
-        );
-        return ERR_ERROR_GENERIC;
-    }
-
-    log_verbose("Written boolean value %d", bValue);
-    return ERR_OK;
-}
-
-/* Check if an event is generated by the given control element */
-static int is_event_from_udce(snd_ctl_event_t *event, snd_ctl_elem_id_t *id) {
-    unsigned int uNumID = snd_ctl_elem_id_get_numid(id);
-
-    if (uNumID != 0) {
-        return (
-            (snd_ctl_event_elem_get_numid(event) == uNumID) ? BOOL_TRUE : BOOL_FALSE
-        );
-    }
-
-    return (
-        (snd_ctl_event_elem_get_interface(event) == snd_ctl_elem_id_get_interface(id)) &&
-        (strcmp(snd_ctl_event_elem_get_name(event), snd_ctl_elem_id_get_name(id)) == 0)
-    ) ? BOOL_TRUE : BOOL_FALSE;
-}
-
-/* Check if an event is generated by the given output control */
-static int is_event_from_output_control(
-    snd_ctl_event_t *event,
-    OutputControl *pOutputControl
-) {
-    if (
-        (pOutputControl == NULL) ||
-        (BOOL_IS_FALSE(pOutputControl->bInitialized))
-    ) {
-        /* output control is not initialized, exit immediately with false */
-        return BOOL_FALSE;
-    }
-    return (
-        BOOL_IS_TRUE(is_event_from_udce(event, pOutputControl->pVolumeID)) ||
-        BOOL_IS_TRUE(is_event_from_udce(event, pOutputControl->pSwitchID))
-    ) ? BOOL_TRUE : BOOL_FALSE;
-}
 
 
 /* *************************************************************************
@@ -1194,6 +825,24 @@ static int get_initial_state_from_device(
  * Output Controls
  * ************************************************************************* */
 
+/* Check if an event is generated by the given output control */
+static int is_event_from_output_control(
+    snd_ctl_event_t *event,
+    OutputControl *pOutputControl
+) {
+    if (
+        (pOutputControl == NULL) ||
+        (BOOL_IS_FALSE(pOutputControl->bInitialized))
+    ) {
+        /* output control is not initialized, exit immediately with false */
+        return BOOL_FALSE;
+    }
+    return (
+        BOOL_IS_TRUE(is_event_from_udce(event, pOutputControl->pVolumeID)) ||
+        BOOL_IS_TRUE(is_event_from_udce(event, pOutputControl->pSwitchID))
+    ) ? BOOL_TRUE : BOOL_FALSE;
+}
+
 static void free_output_control(OutputControl *pOutputControl) {
     if (!((pOutputControl) && (BOOL_IS_TRUE(pOutputControl->bInitialized)))) {
         return;
@@ -1326,12 +975,16 @@ static void log_state_from_device(
  * Otherwise, they are the values that the device reported, which are
  * not sent to the device (unless the volume must be resent, see
  * is_volume_resend_needed()); a value that the device did not report
- * falls back to its startup value, to be sent to the device. */
+ * falls back to its startup value, to be sent to the device.
+ *
+ * If bAddDBMetadata is true, the dB metadata is added
+ * to the volume control element. */
 static int init_output_control(
     snd_ctl_t *ctl,
     unsigned char chRMEDeviceID,
     OutputParameters *pOutputParameters,
     const DeviceOutputState *pDeviceOutputState,
+    int bAddDBMetadata,
     OutputControl *pOutputControl
 ) {
     int iRet = ERR_OK;
@@ -1453,7 +1106,7 @@ static int init_output_control(
      *
      * NOTE: a failure is logged but it is not fatal,
      *       since the controls work without the dB metadata. */
-    if (BOOL_IS_TRUE(gpConfiguration.bAddDBMetadata)) {
+    if (BOOL_IS_TRUE(bAddDBMetadata)) {
         (void)set_volume_db_range(
             ctl,
             pOutputControl->pVolumeID,
@@ -1964,8 +1617,8 @@ static int process_device_messages(
  * of the output controls are sent to the device.
  *
  * An error of the ALSA card or of the MIDI input ends the loop,
- * unless the configuration says to ignore it (bIgnoreCardErrors and
- * bIgnoreMIDIErrors): in that case the error is logged, and the loop
+ * unless it must be ignored (bIgnoreCardErrors and bIgnoreMIDIErrors
+ * being true, respectively): in that case the error is logged, and the loop
  * goes on after waiting for IGNORED_ERROR_RETRY_DELAY_MS, so that
  * an error that persists does not make the loop spin.
  * The following errors are never ignored: those that occur before
@@ -1976,7 +1629,9 @@ static int monitor_loop(
     snd_rawmidi_t *midi,
     DeviceStateReader *pReader,
     OutputControl *pOutputControls[],
-    size_t cOutputControls
+    size_t cOutputControls,
+    int bIgnoreCardErrors,
+    int bIgnoreMIDIErrors
 ) {
     int iPollDescriptorsCount = 0;
     int iPollDescriptorsReadCount = 0;
@@ -2137,7 +1792,7 @@ static int monitor_loop(
             iCardError = ERR_ERROR_CARD_DISCONNECTED_IN_MONITOR_LOOP;
         }
         if (ERR_CODE_IS_ERROR(iCardError)) {
-            if (BOOL_IS_FALSE(gpConfiguration.bIgnoreCardErrors)) {
+            if (BOOL_IS_FALSE(bIgnoreCardErrors)) {
                 return iCardError;
             }
             /* the error is ignored: do not read the events of the card */
@@ -2185,7 +1840,7 @@ static int monitor_loop(
             }
             if (
                 ERR_CODE_IS_ERROR(iMIDIError) &&
-                BOOL_IS_FALSE(gpConfiguration.bIgnoreMIDIErrors)
+                BOOL_IS_FALSE(bIgnoreMIDIErrors)
             ) {
                 return iMIDIError;
             }
@@ -2204,7 +1859,7 @@ static int monitor_loop(
                 if (
                     /* the service cannot work without its control elements */
                     (iRet == ERR_ERROR_CONTROL_REMOVED) ||
-                    BOOL_IS_FALSE(gpConfiguration.bIgnoreCardErrors)
+                    BOOL_IS_FALSE(bIgnoreCardErrors)
                 ) {
                     return iRet;
                 }
@@ -3057,6 +2712,16 @@ int main(int argc, char *argv[]) {
     size_t cOutputControls = (
         sizeof(pOutputControls) / sizeof(pOutputControls[0])
     );
+
+    /* Names of all the user-defined control elements of the service */
+    const char *const pszUDCENames[] = {
+        gpConfiguration.stLine12.szUDCEVolumeName,
+        gpConfiguration.stLine12.szUDCESwitchName,
+        gpConfiguration.stPhones34.szUDCEVolumeName,
+        gpConfiguration.stPhones34.szUDCESwitchName
+    };
+    size_t cUDCENames = sizeof(pszUDCENames) / sizeof(pszUDCENames[0]);
+
     for (size_t i = 0; i < cOutputControls; i++) {
         memset(pOutputControls[i], 0, sizeof(*(pOutputControls[i])));
     }
@@ -3216,7 +2881,7 @@ int main(int argc, char *argv[]) {
      * ignoring any errors that might occur trying to remove them,
      * for example because no such user-defined control elements
      * survived a previous execution of the service. */
-    uninstall_all_alsa_udce_s(ctl);
+    uninstall_all_alsa_udce_s(ctl, pszUDCENames, cUDCENames);
 
     /* Ensure that the MIDI device is set,
      * possibly autodetecting it if not set by the user. */
@@ -3312,6 +2977,7 @@ int main(int argc, char *argv[]) {
                     pOutputParameters[i]->chRMEOutput
                 )
                 : NULL,
+            gpConfiguration.bAddDBMetadata,
             pOutputControls[i]
         );
         if (ERR_CODE_IS_ERROR(iRet)) {
@@ -3336,7 +3002,9 @@ int main(int argc, char *argv[]) {
         midi,
         BOOL_IS_TRUE(gpConfiguration.bSynchronizeState) ? &stDeviceStateReader : NULL,
         pOutputControls,
-        cOutputControls
+        cOutputControls,
+        gpConfiguration.bIgnoreCardErrors,
+        gpConfiguration.bIgnoreMIDIErrors
     );
     log_info("Control loop exited with return code '%d'", iRet);
     if (ERR_CODE_IS_ERROR(iRet)) {
@@ -3366,7 +3034,7 @@ cleanup:
         /* Uninstall mode, or normal mode with uninstall on exit,
          * ignoring any errors */
         if (ctl != NULL) {
-            uninstall_all_alsa_udce_s(ctl);
+            uninstall_all_alsa_udce_s(ctl, pszUDCENames, cUDCENames);
             if (BOOL_IS_TRUE(gpConfiguration.bUninstall)) {
                 /* in uninstall mode, print a log message at INFO level */
                 pfLogFunction = log_info;

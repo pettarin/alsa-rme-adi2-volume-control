@@ -18,6 +18,7 @@
 
 #include <alsa/asoundlib.h>                 /* for snd_card*, snd_ctl* */
 #include <errno.h>                          /* for errno, EWOULDBLOCK */
+#include <math.h>                           /* for lround() */
 #include <poll.h>                           /* for struct pollfd */
 #include <stdio.h>                          /* for fprintf(), snprintf(), stdout */
 #include <stdlib.h>                         /* for free() */
@@ -352,6 +353,49 @@ static int ensure_device_id_is_set(
     return BOOL_FALSE;
 }
 
+/* read the value of an ALSA user-defined control element */
+static int read_alsa_udce_value(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    snd_ctl_elem_value_t **pValue
+) {
+    int iRet = ERR_OK;
+    if (pValue == NULL) {
+        return ERR_ERROR_GENERIC;
+    }
+    if (*pValue == NULL) {
+        return ERR_ERROR_GENERIC;
+    }
+    snd_ctl_elem_value_set_id(*pValue, id);
+    iRet = snd_ctl_elem_read(ctl, *pValue);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        return ERR_ERROR_GENERIC;
+    }
+    return ERR_OK;
+}
+
+/* Uninstall an ALSA user-defined control element (UDCE)
+ * specified by name from the given card ctl. */
+static int uninstall_alsa_udce_by_name(
+    snd_ctl_t *ctl,
+    const char *szName
+) {
+    snd_ctl_elem_id_t *id;
+    snd_ctl_elem_id_alloca(&id);
+    snd_ctl_elem_id_set_interface(id, SND_CTL_ELEM_IFACE_MIXER);
+    snd_ctl_elem_id_set_name(id, szName);
+    int iRet = ERR_OK;
+
+    iRet = snd_ctl_elem_remove(ctl, id);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_verbose("Unable to remove control with name '%s'", szName);
+        return ERR_ERROR_GENERIC;
+    }
+
+    log_verbose("Removed control with name '%s'", szName);
+    return ERR_OK;
+}
+
 
 /* *************************************************************************
  * Non-static functions
@@ -388,6 +432,127 @@ int ensure_device_id_and_card_number(
     }
 
     return ERR_OK;
+}
+
+int install_control_element(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    const char *szName,
+    int iInitialValue,
+    int bElementIsSwitch
+) {
+    snd_ctl_elem_info_t *info = NULL;
+    snd_ctl_elem_value_t *value = NULL;
+    int iRet = ERR_OK;
+
+    /* Set up element ID */
+    snd_ctl_elem_info_alloca(&info);
+    snd_ctl_elem_id_set_interface(id, SND_CTL_ELEM_IFACE_MIXER);
+    snd_ctl_elem_id_set_name(id, szName);
+    snd_ctl_elem_info_set_id(info, id);
+
+    /* Create new control */
+    if (BOOL_IS_TRUE(bElementIsSwitch)) {
+        iRet = snd_ctl_add_boolean_elem_set(
+            ctl,
+            info,
+            1,      /* element_count */
+            1       /* member_count */
+        );
+    } else {
+        iRet = snd_ctl_add_integer_elem_set(
+            ctl,
+            info,
+            1,          /* element_count */
+            1,          /* member_count */
+            VOL_MIN,    /* min */
+            VOL_MAX,    /* max */
+            1           /* step */
+        );
+    }
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Failed to create control '%s': %s",
+            szName,
+            snd_strerror(iRet)
+        );
+        goto cleanup;
+    }
+    snd_ctl_elem_id_set_numid(id, 0);
+    snd_ctl_elem_info_set_id(info, id);
+    iRet = snd_ctl_elem_info(ctl, info);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Cannot find the created control '%s': %s",
+            szName,
+            snd_strerror(iRet)
+        );
+        goto cleanup;
+    }
+    snd_ctl_elem_info_get_id(info, id);
+    log_verbose(
+        "Created the control element '%s' with numid '%u'",
+        szName,
+        snd_ctl_elem_id_get_numid(id)
+    );
+
+    /* Set the initial value */
+    snd_ctl_elem_value_alloca(&value);
+    snd_ctl_elem_value_set_id(value, id);
+    if (BOOL_IS_TRUE(bElementIsSwitch)) {
+        snd_ctl_elem_value_set_boolean(value, 0, iInitialValue);
+    } else {
+        snd_ctl_elem_value_set_integer(value, 0, iInitialValue);
+    }
+    iRet = snd_ctl_elem_write(ctl, value);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Failed to set initial value of '%s': %s",
+            szName,
+            snd_strerror(iRet)
+        );
+        goto cleanup;
+    }
+
+    /* Unlock the control so other processes can write to it */
+    iRet = snd_ctl_elem_unlock(ctl, id);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Unlock of '%s' failed: %s",
+            szName,
+            snd_strerror(iRet)
+        );
+        goto cleanup;
+    }
+
+    iRet = ERR_OK;
+
+cleanup:
+    /* NOTE: iRet holds an ALSA error code here, which must not
+     *       be returned as is, since it is not one of the ERR_ codes. */
+    if (iRet == -ENODEV) {
+        log_error("The ALSA card was disconnected at startup (control install: ENODEV)");
+        return ERR_ERROR_CARD_DISCONNECTED_AT_STARTUP;
+    }
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        return ERR_ERROR_GENERIC;
+    }
+    return ERR_OK;
+}
+
+int is_event_from_udce(snd_ctl_event_t *event, snd_ctl_elem_id_t *id) {
+    unsigned int uNumID = snd_ctl_elem_id_get_numid(id);
+
+    if (uNumID != 0) {
+        return (
+            (snd_ctl_event_elem_get_numid(event) == uNumID) ? BOOL_TRUE : BOOL_FALSE
+        );
+    }
+
+    return (
+        (snd_ctl_event_elem_get_interface(event) == snd_ctl_elem_id_get_interface(id)) &&
+        (strcmp(snd_ctl_event_elem_get_name(event), snd_ctl_elem_id_get_name(id)) == 0)
+    ) ? BOOL_TRUE : BOOL_FALSE;
 }
 
 int lock_card(snd_ctl_t *ctl) {
@@ -439,6 +604,56 @@ void print_cards(void) {
     }
 }
 
+int read_alsa_udce_boolean_value(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    int *pbValue
+) {
+    int iRet = ERR_OK;
+
+    snd_ctl_elem_value_t *value = NULL;
+    snd_ctl_elem_value_alloca(&value);
+    iRet = read_alsa_udce_value(ctl, id, &value);
+    if (ERR_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Unable to read ALSA user-defined control element boolean value"
+        );
+        return iRet;
+    }
+
+    /* idx=0 is the index of the value in the control element */
+    *pbValue = (
+        (snd_ctl_elem_value_get_boolean(value, 0) ? BOOL_TRUE : BOOL_FALSE)
+    );
+
+    log_verbose("Read boolean value %d", *pbValue);
+    return iRet;
+}
+
+int read_alsa_udce_integer_value(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    int *piValue
+) {
+    int iRet = ERR_OK;
+
+    snd_ctl_elem_value_t *value = NULL;
+    snd_ctl_elem_value_alloca(&value);
+    iRet = read_alsa_udce_value(ctl, id, &value);
+    if (ERR_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Unable to read ALSA user-defined control element integer value"
+        );
+        return iRet;
+    }
+
+    /* idx=0 is the index of the value in the control element */
+    *piValue = snd_ctl_elem_value_get_integer(value, 0);
+
+    log_verbose("Read integer value %d", *piValue);
+    return iRet;
+}
+
 void set_card_hw_string(char *szCardHw, int iCardNumber) {
     snprintf(
         szCardHw,
@@ -446,4 +661,113 @@ void set_card_hw_string(char *szCardHw, int iCardNumber) {
         "hw:%d",
         iCardNumber
     );
+}
+
+int set_volume_db_range(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    const char *szName,
+    double dMinDB,
+    double dMaxDB
+) {
+    /* TLV layout: type, length of the data in bytes, then the data;
+     * for DB_MINMAX the data is (min, max) in units of 0.01 dB */
+    unsigned int puiTLV[] = {
+        SND_CTL_TLVT_DB_MINMAX,
+        2 * sizeof(unsigned int),
+        (unsigned int)(int)lround(dMinDB * 100.0),
+        (unsigned int)(int)lround(dMaxDB * 100.0),
+    };
+
+    int iRet = snd_ctl_elem_tlv_write(ctl, id, puiTLV);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Failed to set the dB range of '%s': %s",
+            szName,
+            snd_strerror(iRet)
+        );
+        return iRet;
+    }
+    log_verbose(
+        "Set the dB range of '%s' to [%0.1f, %0.1f] dB",
+        szName,
+        dMinDB,
+        dMaxDB
+    );
+    return ERR_OK;
+}
+
+void uninstall_all_alsa_udce_s(
+    snd_ctl_t *ctl,
+    const char *const *pszUDCENames,
+    size_t cUDCENames
+) {
+    int iRemovedCount = 0;
+    int iRet = ERR_OK;
+
+    if (ctl == NULL) {
+        return;
+    }
+
+    for (size_t i = 0; i < cUDCENames; i++) {
+        iRet = uninstall_alsa_udce_by_name(ctl, pszUDCENames[i]);
+        if (ERR_CODE_IS_OK(iRet)) {
+            iRemovedCount += 1;
+        }
+    }
+    log_verbose(
+        "Removed %d out of %zu user-defined control element(s)",
+        iRemovedCount,
+        cUDCENames
+    );
+}
+
+int write_alsa_udce_boolean_value(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    int bValue
+) {
+    int iRet = ERR_OK;
+
+    snd_ctl_elem_value_t *value = NULL;
+    snd_ctl_elem_value_alloca(&value);
+    snd_ctl_elem_value_set_id(value, id);
+    /* idx=0 is the index of the value in the control element */
+    snd_ctl_elem_value_set_boolean(value, 0, bValue);
+    iRet = snd_ctl_elem_write(ctl, value);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Unable to write ALSA user-defined control element boolean value: %s",
+            snd_strerror(iRet)
+        );
+        return ERR_ERROR_GENERIC;
+    }
+
+    log_verbose("Written boolean value %d", bValue);
+    return ERR_OK;
+}
+
+int write_alsa_udce_integer_value(
+    snd_ctl_t *ctl,
+    snd_ctl_elem_id_t *id,
+    int iValue
+) {
+    int iRet = ERR_OK;
+
+    snd_ctl_elem_value_t *value = NULL;
+    snd_ctl_elem_value_alloca(&value);
+    snd_ctl_elem_value_set_id(value, id);
+    /* idx=0 is the index of the value in the control element */
+    snd_ctl_elem_value_set_integer(value, 0, iValue);
+    iRet = snd_ctl_elem_write(ctl, value);
+    if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
+        log_error(
+            "Unable to write ALSA user-defined control element integer value: %s",
+            snd_strerror(iRet)
+        );
+        return ERR_ERROR_GENERIC;
+    }
+
+    log_verbose("Written integer value %d", iValue);
+    return ERR_OK;
 }
