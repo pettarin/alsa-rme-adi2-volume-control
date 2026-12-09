@@ -20,20 +20,19 @@
 
 #include <alsa/asoundlib.h>                                 /* for snd* */
 #include <errno.h>                                          /* for errno, EINTR, etc. */
-#include <getopt.h>                                         /* for getopt_long() */
+#include <getopt.h>                                         /* for getopt_long(), optarg, optind */
 #include <math.h>                                           /* for lround() */
 #include <poll.h>                                           /* for ppoll() */
 #include <signal.h>                                         /* for sig* */
 #include <stdio.h>                                          /* for stderr, stdout, etc. */
-#include <stdlib.h>                                         /* for EXIT_SUCCESS, EXIT_FAILURE */
 #include <string.h>                                         /* for str* */
 #include <time.h>                                           /* for clock_gettime() */
-#include <unistd.h>                                         /* for optarg */
 
 #include "alsa-helpers.h"                                   /* ALSA card helpers */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
 #include "configuration-file.h"                             /* JSON configuration file helpers */
 #include "error-helpers.h"                                  /* error codes */
+#include "exit-codes.h"                                     /* exit codes */
 #include "log-helpers.h"                                    /* log helpers */
 #include "midi-helpers.h"                                   /* MIDI helpers */
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
