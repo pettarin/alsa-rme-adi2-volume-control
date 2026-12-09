@@ -89,7 +89,7 @@ typedef struct {
 
 
 /* *************************************************************************
- * Global state variables
+ * Global service configuration
  * ************************************************************************* */
 
 /* Service configuration */

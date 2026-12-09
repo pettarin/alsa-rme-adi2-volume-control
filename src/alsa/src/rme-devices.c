@@ -25,25 +25,19 @@
 #include "type-helpers.h"   /* boolean values */
 
 
-/* Supported RME ADI-2 product families.
- *
- * The order of the entries in the table is the order
- * used by the functions that print the list of device IDs and names.
- *
- * The iProbeOrder is the order in which the families are probed
- * when the device name is DEVICE_NAME_AUTODETECT (i.e., "autodetect"),
- * lower values first, first matching card is selected.
- *
- * The iProbeOrder values must be exactly 0, 1, ..., (count - 1),
- * without gaps. */
+/* *************************************************************************
+ * Extern Constants
+ * ************************************************************************* */
+
 const RMEDeviceFamily DEVICE_FAMILIES[] = {
     { DEVICE_NAME_RME_ADI2_DAC,  RME_DEVICE_FAMILY_ADI2_DAC,  2 },
     { DEVICE_NAME_RME_ADI2_PRO,  RME_DEVICE_FAMILY_ADI2_PRO,  1 },
     { DEVICE_NAME_RME_ADI24_PRO, RME_DEVICE_FAMILY_ADI24_PRO, 0 },
 };
 
-/* Number of entries in the DEVICE_FAMILIES table. */
-const size_t DEVICE_FAMILIES_COUNT = sizeof(DEVICE_FAMILIES) / sizeof(DEVICE_FAMILIES[0]);
+const size_t DEVICE_FAMILIES_COUNT = (
+    sizeof(DEVICE_FAMILIES) / sizeof(DEVICE_FAMILIES[0])
+);
 
 
 /* *************************************************************************
