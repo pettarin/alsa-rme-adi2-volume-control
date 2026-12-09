@@ -22,22 +22,21 @@
 /* Constants used in strn* functions and struct declarations */
 #define CARD_HW_MAX_LENGTH          32              /* Max length, in bytes, of an ALSA hw string */
 #define MIDI_DEVICE_MAX_LENGTH      32              /* Max length, in bytes, of a MIDI device (hw:N,x,y) */
-#define RME_DEVICE_NAME_MAX_LENGTH  128             /* Max length, in bytes, of an RME device name */
+#define DEVICE_NAME_MAX_LENGTH      128             /* Max length, in bytes, of an RME device name */
 
-/* Special values of the ALSA card hw string, ALSA card number,
- * RME device ID, and MIDI device */
+/* Special values used to represent "not set", "empty", "missing",
+ * and "to be detected" ALSA/MIDI device IDs or names */
 #define CARD_HW_NOT_SET             ""
 #define CARD_NUMBER_NOT_SET         (-1)
 #define DEVICE_ID_NOT_SET           (-1)
+#define DEVICE_NAME_AUTODETECT      "autodetect"
 #define MIDI_DEVICE_AUTODETECT      "autodetect"
 
-/* RME device names, i.e., the names of the RME device families,
- * matched against the ALSA card names;
- * RME_DEVICE_NAME_AUTODETECT stands for any of them */
-#define RME_DEVICE_NAME_AUTODETECT  "autodetect"
-#define RME_DEVICE_NAME_ADI2_DAC    "ADI-2 DAC"
-#define RME_DEVICE_NAME_ADI2_PRO    "ADI-2 Pro"
-#define RME_DEVICE_NAME_ADI24_PRO   "ADI-2/4 Pro"
+/* Device names for the RME ADI-2 devices,
+ * used to match against the card names ALSA lists */
+#define DEVICE_NAME_RME_ADI2_DAC    "ADI-2 DAC"     /* Same as RME_DEVICE_FAMILY_NAME_ADI2_DAC */
+#define DEVICE_NAME_RME_ADI2_PRO    "ADI-2 Pro"     /* Same as RME_DEVICE_FAMILY_NAME_ADI2_PRO */
+#define DEVICE_NAME_RME_ADI24_PRO   "ADI-2/4 Pro"   /* Same as RME_DEVICE_FAMILY_NAME_ADI24_PRO */
 
 /* Volume ranges for the ALSA user-defined control elements */
 #define VOL_MIN                     0               /* Min volume for the ALSA user-defined control elements */

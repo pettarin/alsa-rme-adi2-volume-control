@@ -60,7 +60,7 @@
 #define DEFAULT_CARD_HW                                     CARD_HW_NOT_SET
 #define DEFAULT_CARD_NUMBER                                 CARD_NUMBER_NOT_SET
 #define DEFAULT_DEVICE_ID                                   DEVICE_ID_NOT_SET
-#define DEFAULT_DEVICE_NAME                                 RME_DEVICE_NAME_AUTODETECT
+#define DEFAULT_DEVICE_NAME                                 DEVICE_NAME_AUTODETECT
 #define DEFAULT_ENFORCE_ALSA_VOLUME                         BOOL_TRUE
 #define DEFAULT_IGNORE_CARD_ERRORS                          BOOL_FALSE
 #define DEFAULT_IGNORE_MIDI_ERRORS                          BOOL_FALSE

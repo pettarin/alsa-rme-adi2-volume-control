@@ -64,7 +64,7 @@ static int find_card_by_name(const char *szQuery) {
         );
 
         /* NOTE: matching szQuery as substring of szCardName */
-        if (safe_strnstr(szCardName, szQuery, RME_DEVICE_NAME_MAX_LENGTH) != NULL) {
+        if (safe_strnstr(szCardName, szQuery, DEVICE_NAME_MAX_LENGTH) != NULL) {
             log_verbose(
                 "ALSA card number '%d' with name '%s' "
                 "matches the query '%s': returning it",
@@ -93,7 +93,7 @@ static int find_card_by_name(const char *szQuery) {
  *
  * If found, store the device ID of the family in *piDeviceID,
  * the card number in *piCardNumber, and the name of the family
- * in szDeviceName, which must be a buffer of RME_DEVICE_NAME_MAX_LENGTH bytes;
+ * in szDeviceName, which must be a buffer of DEVICE_NAME_MAX_LENGTH bytes;
  * otherwise, none of them is modified. */
 static int find_card_for_device_family(
     const RMEDeviceFamily *pFamily,
@@ -113,7 +113,7 @@ static int find_card_for_device_family(
     safe_strncpy(
         szDeviceName,
         pFamily->szDeviceName,
-        RME_DEVICE_NAME_MAX_LENGTH
+        DEVICE_NAME_MAX_LENGTH
     );
     log_verbose(
         "Found ALSA card number '%d' for device ID '0x%02X' (%s)",
@@ -132,7 +132,7 @@ static int find_card_for_device_family(
  * On output, if the card was searched for and found,
  * *piCardNumber is set to its number, and szDeviceName
  * to the name of the family of the device;
- * szDeviceName must be a buffer of RME_DEVICE_NAME_MAX_LENGTH bytes.
+ * szDeviceName must be a buffer of DEVICE_NAME_MAX_LENGTH bytes.
  *
  * Return true if a matching card is found; otherwise return false. */
 static int ensure_card_number_is_set(
@@ -203,7 +203,7 @@ static const RMEDeviceFamily *find_device_family_for_card(
             safe_strnstr(
                 szCardName,
                 pFamily->szDeviceName,
-                RME_DEVICE_NAME_MAX_LENGTH
+                DEVICE_NAME_MAX_LENGTH
             ) != NULL
         ) {
             pMatch = pFamily;
@@ -250,11 +250,11 @@ static const RMEDeviceFamily *find_device_family_for_card(
  *
  * On input, *piDeviceID is the device ID or DEVICE_ID_NOT_SET,
  * *piCardNumber is the card number or CARD_NUMBER_NOT_SET,
- * and szDeviceName is the device name or RME_DEVICE_NAME_AUTODETECT.
+ * and szDeviceName is the device name or DEVICE_NAME_AUTODETECT.
  * On output, *piDeviceID is set to the device ID determined,
  * *piCardNumber to the card number, if it was searched for,
  * and szDeviceName to the name of the family of the device;
- * szDeviceName must be a buffer of RME_DEVICE_NAME_MAX_LENGTH bytes.
+ * szDeviceName must be a buffer of DEVICE_NAME_MAX_LENGTH bytes.
  *
  * Return true if a matching card is found; otherwise return false. */
 static int ensure_device_id_is_set(
@@ -299,7 +299,7 @@ static int ensure_device_id_is_set(
         safe_strncpy(
             szDeviceName,
             pFamily->szDeviceName,
-            RME_DEVICE_NAME_MAX_LENGTH
+            DEVICE_NAME_MAX_LENGTH
         );
         log_verbose(
             "Device ID '0x%02X' (%s) determined from ALSA card number '%d'",
