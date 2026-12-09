@@ -21,6 +21,10 @@ All notable changes to this project will be documented in this file.
   to ignore the errors of the MIDI input in the monitor loop
 - Exit codes `160-166`
 
+### Changed
+
+- Complete refactoring of the C code of the service executable
+
 ### Removed
 
 - Exit code `156` is retired and no longer returned,
