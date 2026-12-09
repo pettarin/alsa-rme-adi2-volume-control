@@ -1998,8 +1998,8 @@ static void parse_device_midi_byte(
  * If pcbRead is not NULL, the number of bytes read is stored in it.
  *
  * Return ERR_OK if no error occurred,
- * ERR_ERROR_CARD_DISCONNECTED if the device is no longer available,
- * or a generic error otherwise. */
+ * ERR_ERROR_MIDI_DEVICE_DISCONNECTED if the MIDI device
+ * is no longer available, or a generic error otherwise. */
 static int read_device_midi_bytes(
     DeviceStateReader *pReader,
     int bParse,
@@ -2018,9 +2018,9 @@ static int read_device_midi_bytes(
         }
         if (cbRead == -ENODEV) {
             /* same as the POLLERR | POLLHUP | POLLNVAL case
-             * in the monitor loop */
-            log_error("The ALSA card was disconnected");
-            iRet = ERR_ERROR_CARD_DISCONNECTED;
+             * of the MIDI input in the monitor loop */
+            log_error("The MIDI device was disconnected (MIDI read: ENODEV)");
+            iRet = ERR_ERROR_MIDI_DEVICE_DISCONNECTED;
             break;
         }
         if (ERR_ALSA_CODE_IS_ERROR(cbRead)) {
@@ -2057,8 +2057,9 @@ static int read_device_state(DeviceStateReader *pReader) {
  *
  * Return ERR_OK in all these cases: the caller must test
  * gbServiceIsRunning first, and then read the MIDI input.
- * Return ERR_ERROR_CARD_DISCONNECTED if the device is no longer available,
- * or another error if the wait failed. */
+ * Return ERR_ERROR_MIDI_DEVICE_DISCONNECTED if the MIDI device
+ * is no longer available, ERR_ERROR_MIDI_EVENT_POLL if the events
+ * of the MIDI input cannot be obtained, or another error if the wait failed. */
 static int wait_for_device_messages(
     DeviceStateReader *pReader,
     int iTimeoutMs
@@ -2110,11 +2111,14 @@ static int wait_for_device_messages(
     if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
         /* usRevents was not set: error out */
         log_error("Cannot get the MIDI poll events: %s", snd_strerror(iRet));
-        return ERR_ERROR_EVENT_POLL;
+        return ERR_ERROR_MIDI_EVENT_POLL;
     }
     if (usRevents & (POLLERR | POLLHUP | POLLNVAL)) {
-        log_error("The ALSA card was disconnected");
-        return ERR_ERROR_CARD_DISCONNECTED;
+        log_error(
+            "The MIDI device was disconnected (MIDI poll events: 0x%04X)",
+            usRevents
+        );
+        return ERR_ERROR_MIDI_DEVICE_DISCONNECTED;
     }
     return ERR_OK;
 }
@@ -2972,7 +2976,7 @@ static int process_control_events(
         if (iRet == -ENODEV) {
             /* same as the POLLERR | POLLHUP | POLLNVAL case
              * in the monitor loop */
-            log_error("The ALSA card was disconnected");
+            log_error("The ALSA card was disconnected (control read: ENODEV)");
             return ERR_ERROR_CARD_DISCONNECTED;
         }
         if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
@@ -3160,7 +3164,10 @@ static int monitor_loop(
              * the current execution.
              * If run by systemd, a new execution can be attempted,
              * in case the ALSA card returns available later. */
-            log_error("The ALSA card was disconnected");
+            log_error(
+                "The ALSA card was disconnected (control poll events: 0x%04X)",
+                usRevents
+            );
             return ERR_ERROR_CARD_DISCONNECTED;
         }
 
@@ -3180,12 +3187,15 @@ static int monitor_loop(
             if (ERR_ALSA_CODE_IS_ERROR(iRet)) {
                 /* usReaderRevents was not set: error out */
                 log_error("Cannot get the MIDI poll events: %s", snd_strerror(iRet));
-                return ERR_ERROR_EVENT_POLL;
+                return ERR_ERROR_MIDI_EVENT_POLL;
             }
             if (usReaderRevents & (POLLERR | POLLHUP | POLLNVAL)) {
-                /* same as above */
-                log_error("The ALSA card was disconnected");
-                return ERR_ERROR_CARD_DISCONNECTED;
+                /* same as above, but reported by the MIDI input */
+                log_error(
+                    "The MIDI device was disconnected (MIDI poll events: 0x%04X)",
+                    usReaderRevents
+                );
+                return ERR_ERROR_MIDI_DEVICE_DISCONNECTED;
             }
             if (usReaderRevents & POLLIN) {
                 iRet = process_device_messages(
@@ -3513,6 +3523,8 @@ static void print_exit_codes(void) {
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CARD_DISCONNECTED,       "ALSA card disconnected");
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_CONTROL_REMOVED,         "ALSA control element removed");
     fprintf(stdout, "%d\t%s\n", EXIT_ERROR_ALREADY_RUNNING,         "Another instance is already running on the ALSA card");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_MIDI_EVENT_POLL,         "MIDI event poll error");
+    fprintf(stdout, "%d\t%s\n", EXIT_ERROR_MIDI_DEVICE_DISCONNECTED, "MIDI device disconnected");
 }
 
 static void print_version(const char *sProgramName) {
@@ -3875,6 +3887,10 @@ static int get_exit_code_for_error(int iErrorCode, int iDefaultExitCode) {
             return EXIT_ERROR_CARD_DISCONNECTED;
         case ERR_ERROR_CONTROL_REMOVED:
             return EXIT_ERROR_CONTROL_REMOVED;
+        case ERR_ERROR_MIDI_EVENT_POLL:
+            return EXIT_ERROR_MIDI_EVENT_POLL;
+        case ERR_ERROR_MIDI_DEVICE_DISCONNECTED:
+            return EXIT_ERROR_MIDI_DEVICE_DISCONNECTED;
         default:
             return iDefaultExitCode;
     }

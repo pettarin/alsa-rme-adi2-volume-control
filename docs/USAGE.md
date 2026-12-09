@@ -84,6 +84,8 @@ Code    Description
 157     ALSA card disconnected
 158     ALSA control element removed
 159     Another instance is already running on the ALSA card
+160     MIDI event poll error
+161     MIDI device disconnected
 ```
 
 ### List All Supported Devices

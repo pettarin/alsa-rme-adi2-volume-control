@@ -10,6 +10,14 @@ All notable changes to this project will be documented in this file.
 
 ## [4.0.0] - To be released
 
+### Added
+
+- Exit code `160`, returned when the events of the MIDI input
+  cannot be obtained while reading the state of the device
+- Exit code `161`, returned when the MIDI input reports that
+  the device was disconnected while reading the state of the device
+  (previously reported as exit code `157`)
+
 
 ## [3.0.0] - 2026-12-03
 

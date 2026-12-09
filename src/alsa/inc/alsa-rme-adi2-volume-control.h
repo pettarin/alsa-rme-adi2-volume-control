@@ -25,7 +25,7 @@
 
 /* Program version */
 #define PROGRAM_VERSION                             "4.0.0"
-#define PROGRAM_BUILD_DATE                          "2026-12-04"
+#define PROGRAM_BUILD_DATE                          "2026-12-09"
 
 /* Boolean values */
 #define BOOL_FALSE                                  0
@@ -42,6 +42,8 @@
 #define ERR_ERROR_INVALID_ARGUMENT                  (-4)
 #define ERR_ERROR_CONTROL_REMOVED                   (-5)
 #define ERR_ERROR_CARD_LOCKED                       (-6)
+#define ERR_ERROR_MIDI_EVENT_POLL                   (-7)
+#define ERR_ERROR_MIDI_DEVICE_DISCONNECTED          (-8)
 #define ERR_CODE_IS_OK(x)                           ((x) == ERR_OK)
 #define ERR_CODE_IS_ERROR(x)                        (! ERR_CODE_IS_OK(x))
 
@@ -112,6 +114,8 @@
 #define EXIT_ERROR_CARD_DISCONNECTED                157
 #define EXIT_ERROR_CONTROL_REMOVED                  158
 #define EXIT_ERROR_ALREADY_RUNNING                  159
+#define EXIT_ERROR_MIDI_EVENT_POLL                  160
+#define EXIT_ERROR_MIDI_DEVICE_DISCONNECTED         161
 
 /* ALSA User-defined control elements.
  *
