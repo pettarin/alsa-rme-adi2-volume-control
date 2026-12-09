@@ -36,7 +36,7 @@
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
 #include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
 #include "rme-devices.h"                                    /* RME device family helpers */
-#include "string_helpers.h"                                 /* string helpers */
+#include "string-helpers.h"                                 /* string helpers */
 
 
 /* *************************************************************************

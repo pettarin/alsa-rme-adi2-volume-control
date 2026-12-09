@@ -59,7 +59,7 @@ add_executable(
     alsa-rme-adi2-volume-control
     src/alsa-rme-adi2-volume-control.c
     src/rme-devices.c
-    src/string_helpers.c
+    src/string-helpers.c
 )
 target_include_directories(alsa-rme-adi2-volume-control PRIVATE inc)
 target_compile_options(alsa-rme-adi2-volume-control PRIVATE -Wall -Wextra)

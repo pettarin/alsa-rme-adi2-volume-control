@@ -26,7 +26,7 @@
 #include <math.h>                                           /* for isfinite() */
 
 #include "alsa-rme-adi2-volume-control.h"                   /* BOOL_* constants */
-#include "string_helpers.h"                                 /* string helpers */
+#include "string-helpers.h"                                 /* string helpers */
 
 
 /* *************************************************************************
