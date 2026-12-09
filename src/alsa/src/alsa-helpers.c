@@ -26,7 +26,8 @@
 
 #include "type-helpers.h"                                   /* boolean values */
 #include "error-helpers.h"                                  /* error codes */
-#include "alsa-rme-adi2-volume-control.h"                   /* service constants, macros, and log helpers */
+#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
+#include "log-helpers.h"                                    /* log helpers */
 #include "rme-devices.h"                                    /* RME device family helpers */
 #include "string-helpers.h"                                 /* string helpers */
 #include "alsa-helpers.h"                                   /* ALSA card helpers */

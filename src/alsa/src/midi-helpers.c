@@ -25,7 +25,8 @@
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
 #include "type-helpers.h"                                   /* boolean values */
 #include "error-helpers.h"                                  /* error codes */
-#include "alsa-rme-adi2-volume-control.h"                   /* service constants, macros, and log helpers */
+#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
+#include "log-helpers.h"                                    /* log helpers */
 #include "string-helpers.h"                                 /* string helpers */
 #include "midi-helpers.h"                                   /* MIDI helpers */
 

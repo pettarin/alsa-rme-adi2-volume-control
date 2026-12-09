@@ -25,7 +25,7 @@
 
 #include "type-helpers.h"                                   /* boolean values */
 #include "error-helpers.h"                                  /* error codes */
-#include "alsa-rme-adi2-volume-control.h"                   /* log helpers */
+#include "log-helpers.h"                                    /* log helpers */
 #include "configuration-file.h"                             /* JSON configuration file helpers */
 
 

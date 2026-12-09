@@ -20,7 +20,6 @@
 
 #include <stdio.h>                                          /* for stderr, stdout, etc. */
 #include <stdlib.h>                                         /* for EXIT_SUCCESS, EXIT_FAILURE */
-#include <stdarg.h>                                         /* for va_list */
 #include <string.h>                                         /* for str* */
 #include <signal.h>                                         /* for sig* */
 #include <unistd.h>                                         /* for optarg */
@@ -32,10 +31,11 @@
 #include <alsa/asoundlib.h>                                 /* for snd* */
 
 #include "rme-adi2.h"                                       /* RME ADI-2 specific constants */
-#include "alsa-rme-adi2-volume-control.h"                   /* service constants, macros, and log helpers */
+#include "alsa-rme-adi2-volume-control.h"                   /* service constants and macros */
 #include "alsa-helpers.h"                                   /* ALSA card helpers */
 #include "configuration-file.h"                             /* JSON configuration file helpers */
 #include "error-helpers.h"                                  /* error codes */
+#include "log-helpers.h"                                    /* log helpers */
 #include "midi-helpers.h"                                   /* MIDI helpers */
 #include "rme-devices.h"                                    /* RME device family helpers */
 #include "string-helpers.h"                                 /* string helpers */
@@ -133,7 +133,6 @@ typedef struct {
     int bSynchronizeState;                                  /* true to reflect the changes made on the device in the ALSA controls */
     int bUninstall;                                         /* true to uninstall the control elements and exit */
     int bUninstallOnExit;                                   /* true to uninstall the control elements when the program exits */
-    int bVerboseLog;                                        /* true to enable the verbose log */
 } ServiceConfiguration;
 
 /* A command line option with its double value,
@@ -202,50 +201,8 @@ static ServiceConfiguration gpConfiguration = {
     .bPrintVersion = DEFAULT_PRINT_VERSION,
     .bSynchronizeState = DEFAULT_SYNCHRONIZE_STATE,
     .bUninstall = DEFAULT_UNINSTALL,
-    .bUninstallOnExit = DEFAULT_UNINSTALL_ON_EXIT,
-    .bVerboseLog = DEFAULT_VERBOSE_LOG
+    .bUninstallOnExit = DEFAULT_UNINSTALL_ON_EXIT
 };
-
-
-/* *************************************************************************
- * Log helpers
- * ************************************************************************* */
-
-__attribute__((format(printf, 1, 2)))
-void log_info(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    fprintf(stdout, "[INFO] ");
-    vfprintf(stdout, fmt, ap);
-    fprintf(stdout, "\n");
-    fflush(stdout);
-    va_end(ap);
-}
-
-__attribute__((format(printf, 1, 2)))
-void log_error(const char *fmt, ...) {
-    va_list ap;
-    va_start(ap, fmt);
-    fprintf(stderr, "[ERRO] ");
-    vfprintf(stderr, fmt, ap);
-    fprintf(stderr, "\n");
-    fflush(stderr);
-    va_end(ap);
-}
-
-__attribute__((format(printf, 1, 2)))
-void log_verbose(const char *fmt, ...) {
-    if (BOOL_IS_FALSE(gpConfiguration.bVerboseLog)) {
-        return;
-    }
-    va_list ap;
-    va_start(ap, fmt);
-    fprintf(stdout, "[DEBU] ");
-    vfprintf(stdout, fmt, ap);
-    fprintf(stdout, "\n");
-    fflush(stdout);
-    va_end(ap);
-}
 
 
 /* *************************************************************************
@@ -2913,7 +2870,7 @@ static int apply_option(
             gpConfiguration.bUninstallOnExit = BOOL_FALSE;
             break;
         case 'v':
-            gpConfiguration.bVerboseLog = BOOL_TRUE;
+            log_set_verbose(BOOL_TRUE);
             break;
         case 'V':
             gpConfiguration.bPrintVersion = BOOL_TRUE;
@@ -3108,6 +3065,9 @@ int main(int argc, char *argv[]) {
      * its MIDI input is closed until it is opened below, if needed */
     memset(&stDeviceStateReader, 0, sizeof(stDeviceStateReader));
 
+    /* Set the default verbosity of the log */
+    log_set_verbose(DEFAULT_VERBOSE_LOG);
+
     /* Parse command line arguments */
     iRet = parse_args(argc, argv);
     if (ERR_CODE_IS_ERROR(iRet)) {
@@ -3119,7 +3079,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the usage and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bPrintUsage)) {
-        gpConfiguration.bVerboseLog = BOOL_FALSE;
+        log_set_verbose(BOOL_FALSE);
         print_usage(argv[0], stdout);
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3127,7 +3087,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the version and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bPrintVersion)) {
-        gpConfiguration.bVerboseLog = BOOL_FALSE;
+        log_set_verbose(BOOL_FALSE);
         print_version(argv[0]);
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3135,7 +3095,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the exit codes and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bPrintExitCodes)) {
-        gpConfiguration.bVerboseLog = BOOL_FALSE;
+        log_set_verbose(BOOL_FALSE);
         print_exit_codes();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3143,7 +3103,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the license and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bPrintLicense)) {
-        gpConfiguration.bVerboseLog = BOOL_FALSE;
+        log_set_verbose(BOOL_FALSE);
         print_license();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3151,7 +3111,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the list of cards and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bListCards)) {
-        gpConfiguration.bVerboseLog = BOOL_FALSE;
+        log_set_verbose(BOOL_FALSE);
         print_cards();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3159,7 +3119,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the list of device IDs and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bListDeviceIDs)) {
-        gpConfiguration.bVerboseLog = BOOL_FALSE;
+        log_set_verbose(BOOL_FALSE);
         print_device_ids();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3167,7 +3127,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the list of device names and exit */
     if (BOOL_IS_TRUE(gpConfiguration.bListDeviceNames)) {
-        gpConfiguration.bVerboseLog = BOOL_FALSE;
+        log_set_verbose(BOOL_FALSE);
         print_device_names();
         iExitCode = EXIT_OK;
         goto cleanup;
@@ -3175,7 +3135,7 @@ int main(int argc, char *argv[]) {
 
     /* Print the list of MIDI devices */
     if (BOOL_IS_TRUE(gpConfiguration.bListMIDIDevices)) {
-        gpConfiguration.bVerboseLog = BOOL_FALSE;
+        log_set_verbose(BOOL_FALSE);
         print_midi_devices();
         iExitCode = EXIT_OK;
         goto cleanup;
