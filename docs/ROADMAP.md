@@ -19,7 +19,12 @@ Rough plan, broken down by milestone:
 - Define the packaging for a release, change the install.sh script to use it
   instead of relying on a (remote, fetch-able) git clone of the repository
 
-## v4.0.0
+## v4.0.0 - Released
+
+- Introduce option to read a JSON configuration file
+- Code cleanup
+
+## v5.0.0
 
 - Automate building on different machines, possibly on GitHub
 
