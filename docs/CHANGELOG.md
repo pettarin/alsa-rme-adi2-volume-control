@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Command line option `-c / --configuration-file-path`,
   to read the options from a configuration (JSON) file
 - Example configuration file `res/configuration/example.json`
+- Run time dependency from cJSON
 - Command line option `--ignore-card-errors`,
   to ignore the errors of the ALSA card in the monitor loop
 - Command line option `--ignore-midi-errors`,
