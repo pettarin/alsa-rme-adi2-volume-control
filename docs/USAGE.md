@@ -619,6 +619,9 @@ for example:
 }
 ```
 
+For the keys not present in the configuration file
+the built-in default values will apply.
+
 The syntax of the file is:
 
 - each key is the long name of the corresponding option,
