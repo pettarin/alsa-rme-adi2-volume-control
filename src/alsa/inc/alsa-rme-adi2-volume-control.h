@@ -23,8 +23,8 @@
 #include "type-helpers.h"                           /* for BOOL_* */
 
 /* Program version */
-#define PROGRAM_VERSION                             "4.0.0"
-#define PROGRAM_BUILD_DATE                          "2026-12-10"
+#define PROGRAM_VERSION                             "4.0.1"
+#define PROGRAM_BUILD_DATE                          "2026-12-11"
 
 /* Names of the ALSA User-defined control elements.
  *
